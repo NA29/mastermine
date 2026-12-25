@@ -1,0 +1,60 @@
+# Fathom
+
+Minesweeper with depth. Some cubes in the block hide naval mines. Open all the others. The numbers left
+behind count the mines among the up to 26 cubes that touch them.
+
+Runs in any current browser on a laptop, phone or tablet, installs as an app, and works offline.
+
+```bash
+npm install
+npm run dev        # play at http://localhost:5173
+npm run build      # static site in dist/, host it anywhere
+```
+
+## Controls
+
+| | MacBook trackpad | Mouse | Touch |
+| --- | --- | --- | --- |
+| Turn | two-finger swipe, or drag | drag | drag |
+| Zoom | pinch | wheel | pinch |
+| Slide | Shift + drag | Shift or right drag | two fingers |
+| Open | click, or point and press Space | click | tap |
+| Flag | two-finger click, or point and press F | right click | hold, or the Flag tool |
+| Look into a number | click it | click it | tap it |
+
+`E` / `Q` peel layers, `X` spreads the cubes, `H` hints, `C` recentres, `N` starts a new board, arrow keys
+move between cubes, `Esc` steps back out of anything. Everything is listed under How to play.
+
+## What is in it
+
+- **Free dive**: easy, medium, hard or custom, twelve shapes, two sets of rules.
+  Classic flags mines. Sweep defuses them, and the numbers fall as they go.
+- **Daily dive**: one board a day, the same for everyone.
+- **Expedition**: 24 stops with up to three stars each.
+- **No guessing**: every new board is proven solvable by logic from the first cube you open.
+- **Hints that explain themselves**, take-backs, a lesson, four themes, reduced motion, single-colour numbers.
+
+## How it is built
+
+TypeScript, three.js for WebGL 2, Preact for the interface, Vite. No server, no tracking, no asset files:
+sounds are synthesised and shapes are code.
+
+    src/core     rules, solver, generator, levels. No DOM.
+    src/render   scene, shaders, camera, explosion physics.
+    src/app      session, input, saving.
+    src/ui       menus and in-game controls.
+    src/audio    sound synthesis.
+
+[docs/SPEC.md](docs/SPEC.md) has the requirements and the reasoning behind them.
+
+## Tests
+
+```bash
+npm test                                   # rules, solver against brute force, every level, a year of dailies
+npx playwright install webkit firefox      # once; Chrome itself must be installed
+npm run build && npm run e2e -- --project=chrome --project=webkit --project=firefox --project=phone --project=iphone
+npm run e2e -- --project=perf --workers=1  # frame timing, run alone
+```
+
+The end-to-end tests use real mouse, wheel, touch and key events, and include a bot that wins whole games by
+looking at the screen and clicking.

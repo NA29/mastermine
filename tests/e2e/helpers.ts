@@ -30,8 +30,10 @@ export async function dive(page: Page, level: 'Easy' | 'Medium' | 'Hard' = 'Easy
 export const aim = (page: Page, cell: number) => page.evaluate((c) => {
   const { stage } = window.fathom, p = stage.project(c);
   for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [16, 16], [-16, 16], [16, -16], [-16, -16], [0, 24], [0, -24], [24, 0], [-24, 0]]) {
-    const x = p.x + dx!, y = p.y + dy!;
-    if (document.elementFromPoint(x, y)?.id === 'stage' && stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2) === c) return { x, y };
+    const x = Math.round(p.x + dx!), y = Math.round(p.y + dy!);
+    // Nobody aims at the last pixel of an edge: want a little room on every side.
+    const hits = (X: number, Y: number) => stage.pick((X / innerWidth) * 2 - 1, 1 - (Y / innerHeight) * 2) === c;
+    if (document.elementFromPoint(x, y)?.id === 'stage' && hits(x, y) && hits(x + 2, y) && hits(x - 2, y) && hits(x, y + 2) && hits(x, y - 2)) return { x, y };
   }
   return null;
 }, cell);

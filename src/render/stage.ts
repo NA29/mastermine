@@ -90,6 +90,8 @@ export class Stage {
   private hintCells = new Set<number>();
   private hintBecause = new Set<number>();
   private hintTone: Tone = 'plain';
+  /** Cubes that stay full size around a buried hint. */
+  private hintLens: Set<number> | null = null;
   private pressed = -1;
   private peel: Peel | null = null;
   private ended: 'won' | 'lost' | null = null;
@@ -221,7 +223,7 @@ export class Stage {
     this.blast = null;
     this.pulses = [];
     this.hovered = this.focused = this.pressed = -1;
-    this.hintCells.clear(); this.hintBecause.clear();
+    this.hintCells.clear(); this.hintBecause.clear(); this.hintLens = null;
     this.peel = null;
     this.bookmark = null;
     this.ended = null;
@@ -300,8 +302,46 @@ export class Stage {
     this.hintCells = new Set(cells);
     this.hintBecause = new Set(because);
     this.hintTone = tone;
+    this.hintLens = null;
     if (cells.length) this.pulse(cells[0]!, 7);
     this.retarget();
+  }
+
+  /** Turn the block so the hint can be seen. If it is buried, clear the cubes around it out of the way. */
+  revealHint() {
+    if (!this.hintCells.size) return;
+    const cells = [...this.hintCells], why = [...this.hintBecause];
+    const { rig } = this;
+    let best = { score: -Infinity, seen: 0, yaw: rig.yaw, pitch: rig.pitch };
+    const look = (yaw: number, pitch: number) => {
+      const seen = cells.filter((c) => this.clearFrom(c, yaw, pitch)).length;
+      const reasons = why.length ? why.filter((c) => this.clearFrom(c, yaw, pitch)).length / why.length : 0;
+      const turn = Math.abs(((yaw - rig.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) + Math.abs(pitch - rig.pitch);
+      const score = (seen ? 3 : 0) + seen / cells.length + reasons - turn * 0.4;
+      if (score > best.score) best = { score, seen, yaw, pitch };
+    };
+    look(rig.yaw, rig.pitch);
+    for (let k = 0; k < 16; k++) for (const p of [-0.75, 0.05, 0.5, 1]) look(rig.yaw + (k * Math.PI) / 8, p);
+    if (best.yaw !== rig.yaw || best.pitch !== rig.pitch) rig.face(best.yaw, best.pitch);
+    if (!best.seen) {
+      const near = new Set(cells);
+      for (const n of why) for (const c of this.game!.topo.neighbors[n]!) near.add(c);
+      this.hintLens = near;
+      this.retarget();
+    }
+  }
+
+  /** Is the way from a cell towards a viewer in this direction free of closed cubes? */
+  private clearFrom(cell: number, yaw: number, pitch: number) {
+    const g = this.game!, d = g.topo.dims, p = coords(cell, d);
+    const cp = Math.cos(pitch), x = Math.sin(yaw) * cp, y = Math.sin(pitch), z = Math.cos(yaw) * cp;
+    for (let t = 0.5; t < d[0] + d[1] + d[2]; t += 0.3) {
+      const a = Math.round(p[0] + x * t), b = Math.round(p[1] + y * t), c = Math.round(p[2] + z * t);
+      if (a < 0 || b < 0 || c < 0 || a >= d[0] || b >= d[1] || c >= d[2]) return true;
+      const i = a + d[0] * (b + d[1] * c);
+      if (i !== cell && g.topo.present[i] && g.state[i] !== OPEN && !this.isPeeled(i)) return false;
+    }
+    return true;
   }
   setPeel(p: Peel | null) { this.peel = p; this.retarget(); }
   setSpread(s: number) {
@@ -328,7 +368,8 @@ export class Stage {
     const g = this.game;
     if (!g || this.slot[cell] === undefined || this.slot[cell]! < 0 || this.isPeeled(cell)) return false;
     if (g.state[cell] === OPEN) return g.values[cell]! > 0 && !this.spent(cell) && (this.focused < 0 || cell === this.focused || this.snT[this.slot[cell]!]! > 0.4);
-    return this.focused < 0 || g.topo.neighbors[this.focused]!.includes(cell);
+    if (this.focused >= 0) return g.topo.neighbors[this.focused]!.includes(cell);
+    return !this.hintLens || this.hintLens.has(cell);
   }
 
   private spent(cell: number) {
@@ -365,7 +406,7 @@ export class Stage {
       if (closed && !away) {
         cube = 1;
         if (this.ended === 'lost') cube = look === FLAG ? 0.96 : SPECK * 1.3;
-        else if (focusNear && !focusNear.has(cell)) cube = SPECK;
+        else if (focusNear ? !focusNear.has(cell) : this.hintLens && !this.hintLens.has(cell)) cube = SPECK;
         else if (this.pressed === cell) cube = 0.88;
         else if (this.hovered === cell && !this.ended) cube = 1.05;
       }
@@ -718,7 +759,7 @@ export class Stage {
       if (x[k]! < 0) { x[k] = 0; v[k] = Math.max(0, v[k]!); }
     };
     const blend = 1 - Math.exp(-18 * dt);
-    const pulse = 0.72 + 0.28 * Math.sin(this.time * 5);
+    const pulse = 0.84 + 0.16 * Math.sin(this.time * 5);
     const crisp = this.reducedMotion;
     for (let k = 0; k < this.n; k++) {
       const waiting = this.hold[k]! > this.time;

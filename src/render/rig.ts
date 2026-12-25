@@ -142,6 +142,14 @@ export class Rig {
     this.goalYaw = Math.round((this.yaw - 0.62) / turn) * turn + 0.62;
     this.goalPitch = 0.5;
   }
+  /** Swing round to a direction, the short way. */
+  face(yaw: number, pitch: number) {
+    this.halt();
+    this.follow = 7;
+    const turn = Math.PI * 2;
+    this.goalYaw = yaw + Math.round((this.yaw - yaw) / turn) * turn;
+    this.goalPitch = clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT);
+  }
   /** Where the view rests, to come back to after a visit elsewhere. */
   bookmark() {
     return { target: this.goalTarget.clone(), zoom: this.goalZoom };

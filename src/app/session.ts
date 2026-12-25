@@ -341,6 +341,7 @@ class Session {
     if (h.kind !== 'none') hintsUsed.value++;
     hint.value = h;
     this.stage.setHint(h.cells, h.because, h.kind === 'safe' || h.kind === 'wrong-flag' ? 'safe' : 'danger');
+    this.stage.revealHint();
     sound.ping();
   }
   clearHint() {
@@ -399,6 +400,7 @@ class Session {
       lesson.value = next;
       const goal = next && tutorialGoal(next, this.game);
       this.stage.setHint(goal?.cells ?? [], goal?.because ?? [], goal?.tone ?? 'plain');
+      if (goal?.cells.length) this.stage.revealHint();
     }
   }
 

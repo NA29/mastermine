@@ -130,7 +130,7 @@ export const cubeFrag = /* glsl */ `
     float edge = smoothstep(0.3, 0.5, max(max(min(abs(vLocal.x), abs(vLocal.y)), min(abs(vLocal.y), abs(vLocal.z))), min(abs(vLocal.x), abs(vLocal.z))));
     float g = vLook.y;
     // Hint cubes are filled; a wrong flag keeps its cross readable and only glows at the rim.
-    float solid = vLook.z < 0.5 ? 0.2 : flagAmt > 0.5 ? 0.12 : 0.74;
+    float solid = vLook.z < 0.5 ? 0.2 : flagAmt > 0.5 ? 0.12 : 0.86;
     col = mix(col, tone * mix(1.0, 0.72 + 0.4 * wrap * sh, step(0.5, vLook.z)), clamp(g * (solid + edge * 0.75), 0.0, 0.92));
 
     for (int i = 0; i < 3; i++) {
