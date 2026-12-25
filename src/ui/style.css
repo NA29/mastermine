@@ -308,6 +308,9 @@ kbd { font: 600 15px var(--sans); padding: 2px 8px; border-radius: 6px; box-shad
   .dock button { height: 42px; }
   .bottom { padding-bottom: calc(8px + var(--safe-b)); }
   .depth .track { height: 40vh; }
+  .bottom > .note { position: absolute; left: max(12px, var(--safe-l)); bottom: calc(66px + var(--safe-b)); max-width: min(260px, 32vw); }
+  .sheet:has(.pause) { width: min(480px, calc(100vw - 32px)); margin: auto; }
+  .pause { grid-template-columns: 1fr 1fr; }
   .depth { padding: 8px 0 14px; }
   .outcome { padding: 12px 18px; flex-direction: row; align-items: center; width: min(760px, 100%); }
   .outcome h2 { font-size: 26px; }

@@ -54,7 +54,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     water: ['#d8f7ea', '#7fd8cb', '#2c9fa6'], contour: '#0b6d78', contourAlpha: 0.16,
     cube: '#f78a70', cubeShade: '#96295a', sun: '#fff1e0', sunPower: 0.7, ambient: 0.56, caustic: 0.18,
     rim: '#fff2dd', rimPower: 0.34, fog: 0.4,
-    flag: '#2a2f86', flagInk: '#ffe36e', glow: '#fff6d8', safe: '#0c8f7a', danger: '#b3123c',
+    flag: '#2a2f86', flagInk: '#ffe36e', glow: '#fff6d8', safe: '#3dffc8', danger: '#7d0a5c',
     mine: '#2b2148', pearl: '#ffd257', bubble: '#ffffff',
     numbers: ['#1450b8', '#0a6a3c', '#b81d2f', '#5b2a9d', '#8c3b00', '#075f73', '#1f2a33', '#8b1467', '#33241c'], halo: '#eafff8',
   },

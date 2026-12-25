@@ -220,7 +220,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       if (screen.value !== 'play') return;
       if (session.unfocus()) return;
       if (peel.value) return session.setPeel(0);
-      session.clearHint();
+      if (session.clearHint()) return;
       panel.value = 'pause';
       return;
     }

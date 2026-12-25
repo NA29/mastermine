@@ -345,9 +345,10 @@ class Session {
     sound.ping();
   }
   clearHint() {
-    if (!hint.value) return;
+    if (!hint.value) return false;
     hint.value = null;
     this.stage.setHint([], [], 'plain');
+    return true;
   }
 
   rewind() {
