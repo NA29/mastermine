@@ -54,7 +54,7 @@ const lessons: Lesson[] = [
     done: (g) => ready < 0 || !g.canChord(ready),
   },
   {
-    title: 'Finish the dive',
+    title: 'Finish the block',
     text: (p) => `Open every cube that is not a mine. Peel hides outer layers, Spread pulls the cubes apart, and Hint${p === 'touch' ? '' : ' (H)'} explains the next move.`,
     done: () => false,
   },

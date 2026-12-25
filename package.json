@@ -1,8 +1,8 @@
 {
-  "name": "fathom",
+  "name": "determine",
   "private": true,
   "version": "1.0.0",
-  "description": "3D minesweeper with depth",
+  "description": "3D minesweeper you can always solve by logic",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,8 +13,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/newsreader": "^5.3.1",
-    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@fontsource-variable/archivo": "^5.3.1",
     "@preact/signals": "^2.12.0",
     "preact": "^11.3.0",
     "three": "^0.187.0"

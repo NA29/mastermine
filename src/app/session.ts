@@ -2,16 +2,16 @@ import { computed, effect, signal } from '@preact/signals';
 import { sound } from '../audio/sound';
 import { FLAGGED, Game, HIDDEN, OPEN, type BoardSpec, type Move } from '../core/game';
 import { hint as findHint, type Hint } from '../core/hint';
-import { STOPS, daily, dayKey, levelSpec, type LevelId } from '../core/levels';
+import { MISSIONS, daily, dayKey, levelSpec, type LevelId } from '../core/levels';
 import { freshSeed } from '../core/rng';
 import { SHAPE_NAMES, type ShapeId } from '../core/topology';
 import type { Axis, Stage } from '../render/stage';
 import { THEMES, type ThemeId } from '../render/themes';
 import { layOut } from './layout';
-import { DEFAULTS, EMPTY_LOG, read, readRaw, write, type Entry, type LastDive, type RunKind, type SavedRun, type Settings } from './store';
+import { DEFAULTS, EMPTY_LOG, read, readRaw, write, type Entry, type LastGame, type RunKind, type SavedRun, type Settings } from './store';
 import { TUTORIAL, tutorialGoal, type Lesson } from './tutorial';
 
-export type Panel = null | 'dive' | 'expedition' | 'logbook' | 'settings' | 'help' | 'pause';
+export type Panel = null | 'new' | 'missions' | 'stats' | 'settings' | 'help' | 'pause';
 export type Tool = 'open' | 'mark';
 
 export interface Result {
@@ -37,7 +37,7 @@ export const settings = signal<Settings>(read('settings', DEFAULTS));
 export const log = signal(read('log', EMPTY_LOG));
 export const themeId = computed<ThemeId>(() => {
   const t = settings.value.theme;
-  return t !== 'auto' && t in THEMES ? t : prefersDark.value ? 'night' : 'chart';
+  return t !== 'auto' && t in THEMES ? t : prefersDark.value ? 'night' : 'classic';
 });
 export const calm = computed(() => settings.value.motion === 'reduced' || (settings.value.motion === 'auto' && prefersCalm.value));
 export const set = <K extends keyof Settings>(k: K, v: Settings[K]) => {
@@ -60,11 +60,13 @@ export const toast = signal<{ text: string; id: number } | null>(null);
 export const peel = signal(0);
 export const peelMax = signal(1);
 export const spread = signal(0);
+/** A cube is being held down: the face holds its breath. */
+export const tense = signal(false);
 export const focusing = signal(false);
 /** What a screen reader is told about the cube under the keyboard cursor. */
 export const spoken = signal('');
 export const lesson = signal<Lesson | null>(null);
-/** Unfinished dives. The daily has its own place, so neither can overwrite the other. */
+/** Unfinished games. The daily has its own place, so neither can overwrite the other. */
 export const saved = signal<SavedRun | null>(readRaw<SavedRun>('run'));
 export const savedDaily = signal<SavedRun | null>(readRaw<SavedRun>('run-daily'));
 export const dailyWaiting = () => { const r = savedDaily.value?.run; return r?.kind === 'daily' && r.day === dayKey(); };
@@ -89,7 +91,7 @@ class Session {
   stage!: Stage;
   game!: Game;
   private rewinds = 0;
-  /** What a lost and rewound dive has already added to the logbook. */
+  /** What a lost and rewound game has already added to the logbook. */
   private logged = { seconds: 0, cubes: 0 };
   private placing = false;
   private token = 0;
@@ -109,13 +111,13 @@ class Session {
         case 'boom': sound.boom(pan); this.buzz([70, 40, 120]); break;
         case 'chain': sound.chain(pan); break;
         case 'home': sound.home(); break;
-        case 'pearl': sound.pearl(c.k, pan); break;
+        case 'cool': sound.cool(c.k, pan); break;
       }
     };
     effect(() => stage.setTheme(THEMES[themeId.value]));
     effect(() => { stage.setReducedMotion(calm.value); });
     effect(() => stage.setPlainNumbers(settings.value.plainNumbers));
-    effect(() => { sound.setVolume(settings.value.volume); sound.setAmbience(settings.value.ambience); });
+    effect(() => { sound.setVolume(settings.value.volume); });
     document.addEventListener('visibilitychange', () => {
       sound.suspend(document.hidden);
       if (document.hidden) this.persist();
@@ -124,16 +126,24 @@ class Session {
     this.demo();
   }
 
-  /** The board that turns behind the title. */
+  /** The block on the title screen plays itself, by the same logic the hints use. */
   demo() {
-    const s: BoardSpec = { shape: 'block', dims: [5, 5, 5], mines: 15, mode: 'classic', seed: freshSeed(), noGuess: false };
+    const s: BoardSpec = { shape: 'block', dims: [5, 5, 5], mines: 11, mode: 'classic', seed: freshSeed(), noGuess: true };
     this.load(new Game(s), { kind: 'free', key: 'demo', label: '' }, 0);
-    const start = this.game.topo.cells[Math.floor(Math.random() * this.game.topo.cells.length)]!;
+    const { cells } = this.game.topo, start = cells[Math.floor(Math.random() * cells.length)]!;
     const token = this.token;
+    const later = (ms: number, f: () => void) => setTimeout(() => { if (token === this.token) f(); }, ms);
+    const move = () => {
+      if (document.hidden || panel.value) return void later(900, move);
+      const g = this.game, h = findHint(g), c = h.cells[0];
+      if (g.over || c === undefined) return void later(g.over ? 5200 : 0, () => this.demo());
+      this.stage.play(h.kind === 'mine' ? g.mark(c) : g.open(c), c);
+      later(760, move);
+    };
     void layOut(s, start).then((l) => {
       if (token !== this.token) return;
       this.game.place(l.mines, l.proven);
-      setTimeout(() => { if (token === this.token) this.stage.play(this.game.open(start), start); }, 700);
+      later(800, () => { this.stage.play(this.game.open(start), start); later(1300, move); });
     });
     if (!calm.value) this.stage.rig.drift = 0.14;
     screen.value = 'title';
@@ -178,15 +188,15 @@ class Session {
     const s: BoardSpec = level === 'custom'
       ? { shape, mode, seed, noGuess, dims: custom!.dims, mines: custom!.mines }
       : levelSpec(level, shape, mode, seed, noGuess);
-    write('dive', { level, shape, mode, dims: s.dims, mines: s.mines } satisfies Record<keyof LastDive, unknown>);
+    write('last', { level, shape, mode, dims: s.dims, mines: s.mines } satisfies Record<keyof LastGame, unknown>);
     const key = level === 'custom' ? `custom ${shape} ${s.dims.join('x')} ${s.mines} ${mode}` : `${level} ${shape} ${mode}`;
-    const label = `${level === 'custom' ? s.dims.join('×') : { easy: 'Easy', medium: 'Medium', hard: 'Hard' }[level]} ${SHAPE_NAMES[shape].toLowerCase()}${mode === 'sweep' ? ', sweep' : ''}`;
+    const label = `${level === 'custom' ? s.dims.join('×') : { easy: 'Easy', medium: 'Medium', hard: 'Hard' }[level]} ${SHAPE_NAMES[shape].toLowerCase()}${mode === 'sweep' ? ', defuse' : ''}`;
     this.begin(s, { kind: 'free', key, label });
   }
 
-  stop(id: number) {
-    const s = STOPS[id - 1];
-    if (s) this.begin(s.spec, { kind: 'stop', id });
+  mission(id: number) {
+    const s = MISSIONS[id - 1];
+    if (s) this.begin(s.spec, { kind: 'mission', id });
   }
   daily(fresh = false) {
     if (!fresh && dailyWaiting()) return this.resume(savedDaily.value);
@@ -199,12 +209,12 @@ class Session {
     this.teach();
   }
 
-  /** Same settings, new water. Fixed boards stay the same board. */
+  /** Same settings, new mines. Fixed boards stay the same board. */
   again() {
     const r = run.value;
     if (r.kind === 'daily') this.daily(true);
     else if (r.kind === 'tutorial') this.tutorial();
-    else if (r.kind === 'stop') this.stop(r.id);
+    else if (r.kind === 'mission') this.mission(r.id);
     else this.begin({ ...this.game.spec, seed: freshSeed(), noGuess: settings.value.noGuess }, r);
   }
 
@@ -219,7 +229,7 @@ class Session {
       panel.value = null;
     } catch {
       this.forget(s);
-      say('That dive could not be restored.');
+      say('That game could not be restored.');
     }
   }
 
@@ -376,7 +386,7 @@ class Session {
     const at = `Column ${(i % w) + 1}, row ${(Math.floor(i / w) % h) + 1}, layer ${Math.floor(i / (w * h)) + 1}`;
     const closed = g.hiddenAround(i).length;
     const what = g.over ? (g.status === 'won' ? 'All clear' : 'You hit a mine')
-      : s === FLAGGED ? 'flagged' : s !== OPEN ? 'closed' : !g.values[i] ? 'open water'
+      : s === FLAGGED ? 'flagged' : s !== OPEN ? 'closed' : !g.values[i] ? 'empty'
       : `${g.values[i]}, ${closed ? `touches ${closed} closed ${closed === 1 ? 'cube' : 'cubes'}` : 'done'}${g.canChord(i) ? ', ready to open' : ''}`;
     spoken.value = `${what}. ${at}.`;
   }
@@ -397,6 +407,14 @@ class Session {
   setSpread(s: number) {
     spread.value = Math.max(0, Math.min(1.2, s));
     this.stage.setSpread(spread.value);
+  }
+
+  private loud = 0.8;
+  mute() {
+    const v = settings.value.volume;
+    if (v) this.loud = v;
+    set('volume', v ? 0 : this.loud);
+    sound.tick();
   }
 
   buzz(p: number | number[]) {
@@ -443,9 +461,9 @@ class Session {
     const l = structuredClone(log.value);
     let best: number | null = null, record = false, stars = 0;
     if (r.kind !== 'tutorial') {
-      const key = r.kind === 'free' ? r.key : r.kind === 'daily' ? 'daily' : `stop ${r.id}`;
+      const key = r.kind === 'free' ? r.key : r.kind === 'daily' ? 'daily' : `mission ${r.id}`;
       const e: Entry = l.entries[key] ?? { played: 0, won: 0, best: null, streak: 0, bestStreak: 0 };
-      // A rewound dive was already counted when it was lost.
+      // A rewound game was already counted when it was lost.
       if (!this.rewinds) e.played++;
       if (won) {
         e.won++;
@@ -463,8 +481,8 @@ class Session {
       l.seconds += t - this.logged.seconds;
       l.cubes += cubes - this.logged.cubes;
       this.logged = { seconds: t, cubes };
-      if (won && r.kind === 'stop') {
-        stars = assisted ? 1 : t <= STOPS[r.id - 1]!.par ? 3 : 2;
+      if (won && r.kind === 'mission') {
+        stars = assisted ? 1 : t <= MISSIONS[r.id - 1]!.par ? 3 : 2;
         l.stars[r.id] = Math.max(l.stars[r.id] ?? 0, stars);
       }
       if (won && r.kind === 'daily' && (!l.dailies[r.day] || (!assisted && (!l.dailies[r.day]!.clean || t < l.dailies[r.day]!.time))))
@@ -498,4 +516,4 @@ export function dailyStreak(l = log.value): number {
   while (l.dailies[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
-export const stopUnlocked = (id: number, l = log.value) => id <= Object.keys(l.stars).length + 2;
+export const missionUnlocked = (id: number, l = log.value) => id <= Object.keys(l.stars).length + 2;

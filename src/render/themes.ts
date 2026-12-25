@@ -1,19 +1,19 @@
-export type ThemeId = 'chart' | 'night' | 'reef' | 'sonar';
+export type ThemeId = 'classic' | 'night' | 'hazard' | 'felt';
 
 export interface Theme {
   id: ThemeId;
   name: string;
   dark: boolean;
-  /** Water colour looking up, level and down. */
-  water: [string, string, string];
-  contour: string;
-  contourAlpha: number;
+  /** The room the block hangs in: ceiling, walls, floor. */
+  room: [string, string, string];
+  /** Joints between the room's tiles. */
+  joint: string;
+  jointAlpha: number;
   cube: string;
   cubeShade: string;
   sun: string;
   sunPower: number;
   ambient: number;
-  caustic: number;
   rim: string;
   rimPower: number;
   fog: number;
@@ -23,48 +23,50 @@ export interface Theme {
   safe: string;
   danger: string;
   mine: string;
-  pearl: string;
-  bubble: string;
+  /** The cube with the sunglasses. */
+  face: string;
+  smoke: string;
   /** Number colours for 1..8, then the colour for anything higher. */
   numbers: string[];
   halo: string;
 }
 
+/* Classic is the 1990 colour chart: grey keys on a teal desktop, blue 1, green 2, red 3. The rest are variations on it. */
 export const THEMES: Record<ThemeId, Theme> = {
-  chart: {
-    id: 'chart', name: 'Chart', dark: false,
-    water: ['#e9f5f6', '#bfe0e8', '#8cc3d3'], contour: '#2f7f9b', contourAlpha: 0.2,
-    cube: '#ebc88f', cubeShade: '#8f5a49', sun: '#fff4e4', sunPower: 0.7, ambient: 0.56, caustic: 0.13,
-    rim: '#ffffff', rimPower: 0.28, fog: 0.42,
-    flag: '#c2257f', flagInk: '#fff4fa', glow: '#ffffff', safe: '#19a88b', danger: '#d3222f',
-    mine: '#233542', pearl: '#ffcf70', bubble: '#ffffff',
-    numbers: ['#1763c6', '#0f7d47', '#cf2b22', '#5a35ad', '#a13c06', '#087a86', '#26323b', '#8d1f70', '#3a2a22'], halo: '#f6fbfc',
+  classic: {
+    id: 'classic', name: 'Classic', dark: false,
+    room: ['#17928f', '#0b8280', '#066b6b'], joint: '#034f50', jointAlpha: 0.34,
+    cube: '#bfc3c6', cubeShade: '#3c464e', sun: '#ffffff', sunPower: 0.76, ambient: 0.4,
+    rim: '#ffffff', rimPower: 0.08, fog: 0.2,
+    flag: '#e01b24', flagInk: '#ffffff', glow: '#ffffff', safe: '#ffd60a', danger: '#e01b24',
+    mine: '#17191b', face: '#ffd60a', smoke: '#2a2e31',
+    numbers: ['#0a1ff0', '#067a12', '#e30613', '#05086e', '#7d0a0a', '#00707a', '#111111', '#5c6166', '#111111'], halo: '#ffffff',
   },
   night: {
-    id: 'night', name: 'Night watch', dark: true,
-    water: ['#1c4a5e', '#0d2a3b', '#061621'], contour: '#7fd0dc', contourAlpha: 0.09,
-    cube: '#7fa3ad', cubeShade: '#15384a', sun: '#e6f6ff', sunPower: 0.8, ambient: 0.46, caustic: 0.2,
-    rim: '#c5f1ff', rimPower: 0.3, fog: 0.5,
-    flag: '#ff7a45', flagInk: '#2a0f05', glow: '#eafcff', safe: '#4fe3b4', danger: '#ff4a4a',
-    mine: '#10171c', pearl: '#ffd98a', bubble: '#bfeaf5',
-    numbers: ['#7cc4ff', '#7fe3a0', '#ff9184', '#c6adff', '#ffb765', '#6fe6e4', '#ffffff', '#ff9fdc', '#ffe9c9'], halo: '#071c29',
+    id: 'night', name: 'Night', dark: true,
+    room: ['#202224', '#191b1c', '#121314'], joint: '#000000', jointAlpha: 0.5,
+    cube: '#6b7175', cubeShade: '#0e1113', sun: '#ffffff', sunPower: 0.78, ambient: 0.38,
+    rim: '#ffffff', rimPower: 0.1, fog: 0.3,
+    flag: '#ff3b30', flagInk: '#ffffff', glow: '#ffffff', safe: '#ffd60a', danger: '#ff3b30',
+    mine: '#050506', face: '#ffd60a', smoke: '#55595c',
+    numbers: ['#7fb2ff', '#66d977', '#ff7a70', '#a99bff', '#ff9f5a', '#58dbe0', '#ffffff', '#c0c5c9', '#ffffff'], halo: '#0b0c0d',
   },
-  reef: {
-    id: 'reef', name: 'Reef', dark: false,
-    water: ['#d8f7ea', '#7fd8cb', '#2c9fa6'], contour: '#0b6d78', contourAlpha: 0.16,
-    cube: '#f78a70', cubeShade: '#96295a', sun: '#fff1e0', sunPower: 0.7, ambient: 0.56, caustic: 0.18,
-    rim: '#fff2dd', rimPower: 0.34, fog: 0.4,
-    flag: '#2a2f86', flagInk: '#ffe36e', glow: '#fff6d8', safe: '#3dffc8', danger: '#7d0a5c',
-    mine: '#2b2148', pearl: '#ffd257', bubble: '#ffffff',
-    numbers: ['#1450b8', '#0a6a3c', '#b81d2f', '#5b2a9d', '#8c3b00', '#075f73', '#1f2a33', '#8b1467', '#33241c'], halo: '#eafff8',
+  hazard: {
+    id: 'hazard', name: 'Hazard', dark: false,
+    room: ['#ffd21f', '#f9c400', '#e3ab00'], joint: '#a87700', jointAlpha: 0.4,
+    cube: '#3a3d40', cubeShade: '#060708', sun: '#fffdf2', sunPower: 0.95, ambient: 0.42,
+    rim: '#ffe98a', rimPower: 0.22, fog: 0.08,
+    flag: '#ffffff', flagInk: '#e01b24', glow: '#ffffff', safe: '#39e06f', danger: '#ff3322',
+    mine: '#111213', face: '#ffffff', smoke: '#1b1c1d',
+    numbers: ['#0a33d6', '#04661a', '#c4000f', '#3b0f93', '#7a1e00', '#005b66', '#111111', '#4a4d50', '#111111'], halo: '#fffbe8',
   },
-  sonar: {
-    id: 'sonar', name: 'Sonar', dark: true,
-    water: ['#0c1f16', '#071510', '#030a07'], contour: '#42ff9c', contourAlpha: 0.13,
-    cube: '#2f7d57', cubeShade: '#06251a', sun: '#d5ffe6', sunPower: 0.78, ambient: 0.42, caustic: 0.06,
-    rim: '#7dffb9', rimPower: 0.6, fog: 0.62,
-    flag: '#ffc53d', flagInk: '#231700', glow: '#eafff2', safe: '#9dffcb', danger: '#ff5a3d',
-    mine: '#04110b', pearl: '#fff2b0', bubble: '#7dffb9',
-    numbers: ['#8dffc4', '#d4ff7a', '#ffd166', '#ffa95e', '#ff8a6b', '#8ff5ff', '#ffffff', '#ffb0e4', '#ffffff'], halo: '#03120b',
+  felt: {
+    id: 'felt', name: 'Felt', dark: false,
+    room: ['#157347', '#0f633b', '#0a4f2e'], joint: '#063a20', jointAlpha: 0.4,
+    cube: '#eceeec', cubeShade: '#4b6860', sun: '#ffffff', sunPower: 0.6, ambient: 0.45,
+    rim: '#ffffff', rimPower: 0.05, fog: 0.16,
+    flag: '#d3131f', flagInk: '#ffffff', glow: '#fff3a8', safe: '#ffcf1a', danger: '#d3131f',
+    mine: '#121414', face: '#ffcf1a', smoke: '#22302a',
+    numbers: ['#1238c9', '#08702b', '#d3131f', '#2a1470', '#7b1010', '#026a76', '#111111', '#555b58', '#111111'], halo: '#ffffff',
   },
 };

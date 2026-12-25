@@ -6,11 +6,9 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private wet!: GainNode;
-  private bed!: GainNode;
   private noise!: AudioBuffer;
   private voices = 0;
   private volume = 0.8;
-  private ambience = true;
 
   /** Browsers only allow sound after a gesture. Call from one; repeat calls are free. */
   unlock() {
@@ -30,8 +28,8 @@ export class Sound {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
 
-    // A dark, watery room.
-    const len = Math.floor(c.sampleRate * 2.2), ir = c.createBuffer(2, len, c.sampleRate);
+    // A small tiled room.
+    const len = Math.floor(c.sampleRate * 0.8), ir = c.createBuffer(2, len, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const o = ir.getChannelData(ch);
       let low = 0;
@@ -46,47 +44,15 @@ export class Sound {
     this.wet = c.createGain();
     this.wet.gain.value = 0.9;
     this.wet.connect(room).connect(this.master);
-    this.startBed();
   }
 
   setVolume(v: number) {
     this.volume = v;
     if (this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
   }
-  setAmbience(on: boolean) {
-    this.ambience = on;
-    if (this.ctx) this.bed.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.6);
-  }
   suspend(hidden: boolean) {
     if (!this.ctx) return;
     if (hidden) void this.ctx.suspend().catch(() => {}); else void this.ctx.resume().catch(() => {});
-  }
-
-  private startBed() {
-    const c = this.ctx!;
-    this.bed = c.createGain();
-    this.bed.gain.value = 0;
-    this.bed.connect(this.master);
-    this.bed.gain.setTargetAtTime(this.ambience ? 1 : 0, c.currentTime, 2.5);
-    const n = c.createBufferSource();
-    n.buffer = this.noise; n.loop = true;
-    const f = c.createBiquadFilter();
-    f.type = 'lowpass'; f.frequency.value = 210; f.Q.value = 0.4;
-    const g = c.createGain();
-    g.gain.value = 0.075;
-    const lfo = c.createOscillator(), depth = c.createGain();
-    lfo.frequency.value = 0.07; depth.gain.value = 95;
-    lfo.connect(depth).connect(f.frequency);
-    n.connect(f).connect(g).connect(this.bed);
-    n.start(); lfo.start();
-    [73.42, 110, 146.83].forEach((hz, k) => {
-      const o = c.createOscillator(), a = c.createGain(), slow = c.createOscillator(), sg = c.createGain();
-      o.type = 'sine'; o.frequency.value = hz * (1 + (k - 1) * 0.0015);
-      a.gain.value = 0.014; slow.frequency.value = 0.031 + k * 0.017; sg.gain.value = 0.011;
-      slow.connect(sg).connect(a.gain);
-      o.connect(a).connect(this.bed);
-      o.start(); slow.start();
-    });
   }
 
   private out(pan: number, wet: number, gain: AudioNode) {
@@ -134,28 +100,32 @@ export class Sound {
     s.start(t, Math.random()); s.stop(t + o.len + 0.02);
   }
 
-  /** A cube breaking. Cascades climb the scale as they spread. */
+  /** A key going down for good. Cascades climb the scale as they spread. */
   open(value: number, wave: number, pan: number) {
-    const soft = wave ? 0.5 : 1;
-    this.hiss({ hz: 1500 + value * 90, q: 1.6, len: 0.06, vol: 0.32 * soft, pan });
-    this.tone({ hz: wave ? note(wave + 2) : note(Math.max(0, 5 - value)), len: wave ? 0.24 : 0.34, vol: 0.13 * soft, pan, wet: 0.5, type: 'triangle' });
-    this.tone({ hz: 190, to: 90, len: 0.08, vol: 0.22 * soft, pan, wet: 0 });
+    const soft = wave ? 0.45 : 1;
+    this.hiss({ hz: 3400 + value * 120, q: 2.2, len: 0.018, vol: 0.5 * soft, pan, wet: 0.1 });
+    this.hiss({ hz: 900, q: 1.4, at: 0.012, len: 0.045, vol: 0.42 * soft, pan, wet: 0.15 });
+    this.tone({ hz: 230, to: 120, len: 0.055, vol: 0.3 * soft, pan, wet: 0 });
+    this.tone({ hz: wave ? note(wave + 2) : note(Math.max(0, 5 - value)), at: 0.01, len: wave ? 0.13 : 0.18, vol: 0.09 * soft, pan, wet: 0.35, type: 'triangle' });
   }
   flag(on: boolean, pan: number) {
-    this.tone({ hz: on ? 330 : 440, to: on ? 495 : 293, type: 'triangle', len: 0.13, vol: 0.2, pan });
-    this.hiss({ hz: on ? 2600 : 1700, len: 0.035, vol: 0.22, pan });
+    this.hiss({ hz: on ? 2400 : 1500, q: 1.8, len: 0.03, vol: 0.4, pan, wet: 0.1 });
+    this.tone({ hz: on ? 392 : 523, to: on ? 587 : 330, type: 'triangle', len: 0.1, vol: 0.2, pan, wet: 0.1 });
   }
+  /** Snip. */
   defuse(pan: number) {
-    this.hiss({ hz: 3200, q: 4, len: 0.05, vol: 0.3, pan });
-    [0, 2, 4].forEach((s, k) => this.tone({ hz: note(5 + s), at: 0.05 + k * 0.055, len: 0.5, vol: 0.12, pan, wet: 0.7 }));
+    this.hiss({ hz: 5200, q: 5, len: 0.02, vol: 0.5, pan, wet: 0.1 });
+    this.hiss({ hz: 3100, q: 5, at: 0.045, len: 0.03, vol: 0.5, pan, wet: 0.1 });
+    [0, 2, 4].forEach((s, k) => this.tone({ hz: note(5 + s), at: 0.09 + k * 0.05, len: 0.24, vol: 0.11, pan, wet: 0.4 }));
   }
   /** Refused, politely. */
   deny() { this.tone({ hz: 150, to: 120, type: 'triangle', len: 0.11, vol: 0.22, wet: 0 }); }
-  focus(on: boolean) { this.tone({ hz: on ? 520 : 390, to: on ? 780 : 290, len: 0.16, vol: 0.07, wet: 0.5 }); }
-  tick() { this.hiss({ hz: 2300, q: 3, len: 0.025, vol: 0.14, wet: 0 }); }
-  layer(n: number) { this.tone({ hz: note(9 - n, 196), type: 'triangle', len: 0.1, vol: 0.1, wet: 0.2 }); }
+  focus(on: boolean) { this.tone({ hz: on ? 520 : 390, to: on ? 700 : 300, type: 'triangle', len: 0.09, vol: 0.08, wet: 0.2 }); }
+  tick() { this.hiss({ hz: 2600, q: 2, len: 0.018, vol: 0.26, wet: 0 }); this.tone({ hz: 260, to: 150, len: 0.03, vol: 0.12, wet: 0 }); }
+  layer(n: number) { this.tone({ hz: note(9 - n, 196), type: 'triangle', len: 0.08, vol: 0.12, wet: 0.1 }); this.hiss({ hz: 1800, q: 2, len: 0.015, vol: 0.2, wet: 0 }); }
   ping() {
-    for (let k = 0; k < 3; k++) this.tone({ hz: 1174.7, to: 1160, at: k * 0.34, len: 0.9, vol: 0.11 / (1 + k * 1.8), wet: 0.9, attack: 0.008 });
+    this.tone({ hz: 784, type: 'triangle', len: 0.14, vol: 0.13, wet: 0.4 });
+    this.tone({ hz: 1174.7, type: 'triangle', at: 0.09, len: 0.3, vol: 0.13, wet: 0.5 });
   }
   boom(pan: number) {
     this.hiss({ type: 'lowpass', hz: 2400, to: 60, q: 0.7, len: 1.5, vol: 1.1, pan, wet: 0.6 });
@@ -168,10 +138,10 @@ export class Sound {
   }
   /** Cubes being pulled back together. */
   home() { this.hiss({ hz: 180, to: 900, q: 0.8, len: 1.5, vol: 0.13, wet: 0.8 }); }
-  pearl(k: number, pan: number) {
+  cool(k: number, pan: number) {
     const f = note(5 + (k % 15));
-    this.tone({ hz: f, len: 0.8, vol: 0.12, pan, wet: 0.9 });
-    this.tone({ hz: f * 2.01, len: 0.4, vol: 0.035, pan, wet: 0.9 });
+    this.tone({ hz: f, type: 'triangle', len: 0.3, vol: 0.13, pan, wet: 0.5 });
+    this.tone({ hz: f * 2, type: 'square', len: 0.07, vol: 0.025, pan, wet: 0.4 });
   }
   win() {
     [0, 2, 4, 5, 7, 9].forEach((s, k) => this.tone({ hz: note(s, 293.66), at: k * 0.09, len: 1.8, vol: 0.12, wet: 0.9, type: 'triangle', pan: (k - 2.5) * 0.18 }));

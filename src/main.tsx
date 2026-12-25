@@ -1,7 +1,4 @@
-import '@fontsource/barlow-semi-condensed/latin-500.css';
-import '@fontsource/barlow-semi-condensed/latin-600.css';
-import '@fontsource/barlow-semi-condensed/latin-700.css';
-import '@fontsource-variable/newsreader/wght-italic.css';
+import '@fontsource-variable/archivo/wdth.css';
 import './ui/style.css';
 import { effect } from '@preact/signals';
 import { render } from 'preact';
@@ -11,19 +8,19 @@ import { Stage } from './render/stage';
 import { THEMES } from './render/themes';
 import { App } from './ui/App';
 
-const FONT = '"Barlow Semi Condensed", "Arial Narrow", sans-serif';
+const FONT = '"Archivo Variable", "Helvetica Neue", Arial, sans-serif';
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const ring = document.getElementById('hold')!;
 const ui = document.getElementById('ui')!;
 
 function unsupported() {
   document.body.classList.add('unsupported');
-  ui.innerHTML = '<main class="notice"><h1>Fathom</h1><p>This game draws in 3D with WebGL 2, and this browser has it turned off or does not have it. Try a current version of Chrome, Safari, Firefox or Edge, with hardware acceleration on.</p></main>';
+  ui.innerHTML = '<main class="notice"><h1 class="wordmark">determine</h1><p>This game draws in 3D with WebGL 2, and this browser has it turned off or does not have it. Try a current version of Chrome, Safari, Firefox or Edge, with hardware acceleration on.</p></main>';
 }
 
 async function boot() {
-  // The numbers in the water are drawn from this font, so it has to be there first.
-  await Promise.race([document.fonts.load(`700 78px ${FONT}`, '0123456789'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
+  // The numbers on the board are drawn from this font, so it has to be there first.
+  await Promise.race([document.fonts.load(`800 78px ${FONT}`, '0123456789'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
   let stage: Stage;
   try { stage = new Stage(canvas, FONT); } catch { return unsupported(); }
 
@@ -42,7 +39,7 @@ async function boot() {
   effect(() => {
     const t = THEMES[app.themeId.value];
     document.documentElement.dataset.theme = t.id;
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.water[1]);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.room[1]);
   });
   effect(() => { document.documentElement.dataset.calm = String(app.calm.value); });
   effect(() => { document.documentElement.dataset.screen = app.screen.value;
@@ -69,7 +66,7 @@ async function boot() {
   document.body.classList.add('ready');
 
   // Tests drive the real page, but need to know where cubes are.
-  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { fathom: { stage, app, session: app.session } });
+  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { determine: { stage, app, session: app.session } });
   if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 void boot();

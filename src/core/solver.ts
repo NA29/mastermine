@@ -7,7 +7,7 @@ import type { Topology } from './topology';
 export interface View {
   topo: Topology;
   known: Int8Array;
-  /** Mines still in the water. */
+  /** Mines not found yet. */
   minesLeft: number;
 }
 

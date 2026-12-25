@@ -11,13 +11,13 @@ import { Blast } from './blast';
 import { ATLAS_COLS, ATLAS_ROWS, numberAtlas } from './glyphs';
 import { Particles } from './particles';
 import { Rig, type Pad } from './rig';
-import { cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, waterFrag, waterVert } from './shaders';
+import { cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, roomFrag, roomVert } from './shaders';
 import type { Theme } from './themes';
 
 export const CUBE = 0.92;
 const SPECK = 0.15;
 /** What a cell currently looks like. Lags the rules while a cascade plays. */
-const CLOSED = 0, CLEAR = 1, FLAG = 2, MINE = 3, PEARL = 4;
+const CLOSED = 0, CLEAR = 1, FLAG = 2, MINE = 3, COOL = 4;
 
 export type Tone = 'plain' | 'safe' | 'danger';
 export type Axis = 0 | 1 | 2;
@@ -30,7 +30,7 @@ export type Cue =
   | { t: 'boom'; i: number }
   | { t: 'chain'; i: number }
   | { t: 'home' }
-  | { t: 'pearl'; k: number; i: number };
+  | { t: 'cool'; k: number; i: number };
 
 interface Pending { at: number; run: () => void }
 
@@ -71,6 +71,9 @@ export class Stage {
   private flip = new Float32Array(0);
   private off = new Float32Array(0); private offV = new Float32Array(0);
   private rise = new Float32Array(0);
+  /** Progress towards a place in the group photo, and that place. */
+  private photo = new Float32Array(0);
+  private line: { u: number; v: number; gap: number }[] = [];
 
   private cubes!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private numbers!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
@@ -109,15 +112,14 @@ export class Stage {
   private bookmark: ReturnType<Rig['bookmark']> | null = null;
   private readonly cubeColor = new Color();
   private readonly flagColor = new Color();
-  private readonly pearlColor = new Color();
+  private readonly faceColor = new Color();
   private readonly dangerColor = new Color();
   private readonly v = new Vector3();
 
   constructor(readonly canvas: HTMLCanvasElement, font: string) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
     this.renderer.info.autoReset = true;
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    this.cubeGeo = new RoundedBoxGeometry(CUBE, CUBE, CUBE, coarse ? 2 : 3, 0.1);
+    this.cubeGeo = keycap();
     this.mineGeo = mineGeometry();
 
     this.u = {
@@ -127,26 +129,26 @@ export class Stage {
       uCube: { value: this.cubeColor }, uShade: { value: new Color() }, uSun: { value: new Color() }, uRim: { value: new Color() },
       uFlag: { value: this.flagColor }, uFlagInk: { value: new Color() }, uGlow: { value: new Color() },
       uSafe: { value: new Color() }, uDanger: { value: this.dangerColor },
-      uSunPower: { value: 1 }, uAmbient: { value: 0.5 }, uCaustic: { value: 0.1 }, uRimPower: { value: 0.3 },
+      uSunPower: { value: 1 }, uAmbient: { value: 0.5 }, uRimPower: { value: 0.3 },
       uWin: { value: 0 }, uFlash: { value: 0 },
       uPulse: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPulseFade: { value: [0, 0, 0] },
-      uMine: { value: new Color() }, uPearl: { value: this.pearlColor },
+      uMine: { value: new Color() }, uFace: { value: this.faceColor },
       uAtlas: { value: numberAtlas(font) }, uGrid: { value: new Vector2(ATLAS_COLS, ATLAS_ROWS) },
       uColors: { value: Array.from({ length: 9 }, () => new Color()) }, uHalo: { value: new Color() }, uMono: { value: 0 },
       uSize: { value: 0.98 },
-      uTop: { value: new Color() }, uMid: { value: new Color() }, uDeep: { value: new Color() },
-      uContour: { value: new Color() }, uContourAlpha: { value: 0.1 },
+      uTop: { value: new Color() }, uWall: { value: new Color() }, uFloor: { value: new Color() },
+      uJoint: { value: new Color() }, uJointAlpha: { value: 0.1 },
       uInvProj: { value: new Matrix4() }, uCamWorld: { value: new Matrix4() },
     };
 
-    const water = new Mesh(new BufferGeometry(), new ShaderMaterial({
-      vertexShader: waterVert, fragmentShader: waterFrag, uniforms: this.u, depthTest: false, depthWrite: false,
+    const room = new Mesh(new BufferGeometry(), new ShaderMaterial({
+      vertexShader: roomVert, fragmentShader: roomFrag, uniforms: this.u, depthTest: false, depthWrite: false,
     }));
-    water.geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-    water.frustumCulled = false;
-    water.renderOrder = -10;
+    room.geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    room.frustumCulled = false;
+    room.renderOrder = -10;
     this.particles = new Particles(this.u);
-    this.scene.add(water, this.particles.shards, this.particles.bubbles);
+    this.scene.add(room, this.particles.shards, this.particles.smoke);
   }
 
   dispose() { this.renderer.dispose(); }
@@ -156,18 +158,17 @@ export class Stage {
   setTheme(t: Theme) {
     this.theme = t;
     const set = (k: string, c: string) => (this.u[k]!.value as Color).set(c);
-    set('uTop', t.water[0]); set('uMid', t.water[1]); set('uDeep', t.water[2]); set('uFogColor', t.water[1]);
-    set('uContour', t.contour); set('uCube', t.cube); set('uShade', t.cubeShade); set('uSun', t.sun); set('uRim', t.rim);
+    set('uTop', t.room[0]); set('uWall', t.room[1]); set('uFloor', t.room[2]); set('uFogColor', t.room[1]);
+    set('uJoint', t.joint); set('uCube', t.cube); set('uShade', t.cubeShade); set('uSun', t.sun); set('uRim', t.rim);
     set('uFlag', t.flag); set('uFlagInk', t.flagInk); set('uGlow', t.glow); set('uSafe', t.safe); set('uDanger', t.danger);
-    set('uMine', t.mine); set('uPearl', t.pearl); set('uHalo', t.halo);
+    set('uMine', t.mine); set('uFace', t.face); set('uHalo', t.halo);
     t.numbers.forEach((c, k) => (this.u.uColors!.value as Color[])[k]!.set(c));
-    this.u.uContourAlpha!.value = t.contourAlpha;
+    this.u.uJointAlpha!.value = t.jointAlpha;
     this.u.uSunPower!.value = t.sunPower;
     this.u.uAmbient!.value = t.ambient;
-    this.u.uCaustic!.value = t.caustic;
     this.u.uRimPower!.value = t.rimPower;
     this.u.uFog!.value = t.fog;
-    this.particles.bubbleColor.set(t.bubble);
+    this.particles.smokeColor.set(t.smoke);
     this.wake();
   }
   setReducedMotion(on: boolean) { this.reducedMotion = this.rig.reduced = on; }
@@ -199,7 +200,7 @@ export class Stage {
     this.grid = new Float32Array(n * 3);
     const f = () => new Float32Array(n);
     this.shown = new Uint8Array(n); this.value = new Uint8Array(n); this.tone = new Uint8Array(n); this.wrong = new Uint8Array(n);
-    this.hold = f(); this.seed = f(); this.heat = f(); this.flip = f(); this.rise = f();
+    this.hold = f(); this.seed = f(); this.heat = f(); this.flip = f(); this.rise = f(); this.photo = f(); this.line = [];
     this.sc = f(); this.scV = f(); this.scT = f(); this.sn = f(); this.snV = f(); this.snT = f();
     this.sm = f(); this.smV = f(); this.smT = f(); this.fl = f(); this.flT = f(); this.gl = f(); this.glT = f();
     this.off = new Float32Array(n * 3); this.offV = new Float32Array(n * 3);
@@ -248,13 +249,13 @@ export class Stage {
     this.u.uOcc!.value = occ;
     (this.u.uOccSize!.value as Vector3).set(nx + 2, ny + 2, nz + 2);
 
-    const make = (geo: BufferGeometry, vertexShader: string, fragmentShader: string, rot: boolean, old?: Mesh) => {
+    const make = (geo: BufferGeometry, vertexShader: string, fragmentShader: string, rot: boolean, room: number, old?: Mesh) => {
       const g = new InstancedBufferGeometry();
       g.index = geo.index;
       g.setAttribute('position', geo.getAttribute('position'));
       if (geo.getAttribute('normal')) g.setAttribute('normal', geo.getAttribute('normal'));
       for (const name of rot ? ['iPos', 'iRot', 'iLook'] : ['iPos', 'iLook'])
-        g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(this.n * 4), 4).setUsage(DynamicDrawUsage));
+        g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(room * 4), 4).setUsage(DynamicDrawUsage));
       g.instanceCount = 0;
       const mat = (old?.material as ShaderMaterial | undefined) ?? new ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.u });
       const m = new Mesh(g, mat);
@@ -262,9 +263,9 @@ export class Stage {
       this.scene.add(m);
       return m;
     };
-    this.cubes = make(this.cubeGeo, cubeVert, cubeFrag, true, this.cubes);
-    this.mines = make(this.mineGeo, mineVert, mineFrag, true, this.mines);
-    this.numbers = make(new PlaneGeometry(1, 1), numberVert, numberFrag, false, this.numbers);
+    this.cubes = make(this.cubeGeo, cubeVert, cubeFrag, true, this.n * 2, this.cubes);
+    this.mines = make(this.mineGeo, mineVert, mineFrag, true, this.n, this.mines);
+    this.numbers = make(new PlaneGeometry(1, 1), numberVert, numberFrag, false, this.n, this.numbers);
     this.numbers.material.transparent = true;
     this.numbers.material.depthWrite = false;
     this.soup = new Float32Array(this.n * 8);
@@ -420,7 +421,7 @@ export class Stage {
         if (this.hintBecause.has(cell)) num = 1.5;
       }
       this.snT[k] = num;
-      this.smT[k] = !away && (look === MINE || look === PEARL) ? 1 : 0;
+      this.smT[k] = !away && (look === MINE || look === COOL) ? 1 : 0;
 
       this.flT[k] = look === FLAG ? 1 : 0;
       this.tone[k] = 0;
@@ -475,7 +476,7 @@ export class Stage {
         this.hold[k] = 0;
         this.scV[k] = 5;
         if (!this.reducedMotion && !this.isPeeled(e.i))
-          this.particles.burst(p.x, p.y, p.z, this.time, this.cubeColor, e.wave === 0 ? { shards: 9, bubbles: 7, power: 4.2 } : { shards: 3, bubbles: 2, power: 3 });
+          this.particles.burst(p.x, p.y, p.z, this.time, this.cubeColor, e.wave === 0 ? { shards: 10, smoke: 0, power: 4.6 } : { shards: 4, smoke: 0, power: 3.4 });
         this.nudge(k, e.wave === 0 ? 1.5 : 0.35);
         this.onCue({ t: 'open', value: e.value, wave: e.wave, i: e.i });
         break;
@@ -485,9 +486,9 @@ export class Stage {
         this.onCue({ t: 'flag', on: e.on, i: e.i });
         break;
       case 'defuse':
-        this.shown[k] = PEARL;
+        this.shown[k] = COOL;
         this.sm[k] = 0.4; this.smV[k] = 9;
-        this.particles.burst(p.x, p.y, p.z, this.time, this.cubeColor, { shards: this.reducedMotion ? 0 : 8, bubbles: 14, power: 3.6 });
+        this.particles.burst(p.x, p.y, p.z, this.time, this.cubeColor, { shards: this.reducedMotion ? 0 : 8, smoke: 0, power: 3.6 });
         this.nudge(k, 1);
         this.onCue({ t: 'defuse', i: e.i });
         this.after(0.32, () => {
@@ -531,7 +532,7 @@ export class Stage {
     this.onCue({ t: 'boom', i: cell });
     this.flash = this.reducedMotion ? 0 : 0.85;
     this.rig.shake(1);
-    this.particles.burst(c.x, c.y, c.z, this.time, this.dangerColor, { shards: 60, bubbles: 90, power: 13, size: 0.24 });
+    this.particles.burst(c.x, c.y, c.z, this.time, this.dangerColor, { shards: 60, smoke: 46, power: 13, size: 0.24, puff: 2.2 });
     this.shown[k] = isMine ? MINE : CLOSED;
     this.heat[k] = 1;
     this.wrong[k] = isMine ? 0 : 1;
@@ -560,13 +561,29 @@ export class Stage {
       .map((j) => ({ j, d: this.place(j, this.v).distanceTo(c) })).sort((a, b) => a.d - b.d);
     others.forEach(({ j, d }, order) => this.after(0.1 + d * 0.075 + this.seed[j]! * 0.08, () => {
       const s = this.blast ? this.blastPos(j) : this.place(j, this.v);
-      this.particles.burst(s.x, s.y, s.z, this.time, this.cubeColor, { shards: others.length > 60 ? 4 : 7, bubbles: 5, power: 5 });
+      this.particles.burst(s.x, s.y, s.z, this.time, this.cubeColor, { shards: others.length > 60 ? 4 : 7, smoke: 4, power: 5, puff: 1.1 });
       this.sm[j] = 0.3; this.smV[j] = 8;
       reveal(j);
       if (order < 14 || order % 4 === 0) this.onCue({ t: 'chain', i: this.cells[j]! });
       this.retarget();
     }));
     this.after(Blast.FLIGHT, () => { this.onCue({ t: 'home' }); finish(); });
+  }
+
+  /** Rows for the group photo, no wider or taller than the block was. */
+  private arrange(who: number[]) {
+    const [nx, ny, nz] = this.game!.topo.dims;
+    const wide = Math.hypot(nx, nz) * 0.86, tall = Math.max(3, ny);
+    let cols = 1;
+    while (Math.ceil(who.length / cols) * wide > tall * cols * 1.02 && cols < who.length) cols++;
+    const rows = Math.ceil(who.length / cols), gap = Math.min(1.25, wide / cols, (tall * 1.1) / rows);
+    // Step in closer when only a few turned up.
+    this.rig.home(Math.min(1.05, Math.max(0.5, (Math.hypot(Math.min(cols, who.length), rows) * gap * 0.92) / Math.hypot(nx, ny, nz))));
+    who.forEach((k, i) => {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, who.length - row * cols);
+      this.line[k] = { u: ((i % cols) - (inRow - 1) / 2) * gap, v: ((rows - 1) / 2 - row) * gap, gap: Math.min(1.1, gap) };
+      this.after(this.reducedMotion ? 0 : 1.1 + i * Math.min(0.03, 0.9 / who.length), () => { this.photo[k] = 0.001; });
+    });
   }
 
   private celebrate(origin: number) {
@@ -583,13 +600,14 @@ export class Stage {
       .map((k) => ({ k, d: this.place(k, this.v).distanceTo(from) })).sort((a, b) => a.d - b.d);
     const gap = this.reducedMotion ? 0 : Math.min(0.09, 1.5 / Math.max(1, left.length));
     left.forEach(({ k }, order) => this.after(order * gap, () => {
-      this.shown[k] = PEARL;
+      this.shown[k] = COOL;
       this.sm[k] = 0.2; this.smV[k] = 9;
       const p = this.place(k, this.v);
-      this.particles.burst(p.x, p.y, p.z, this.time, this.pearlColor, { shards: this.reducedMotion ? 0 : 7, bubbles: 10, power: 4.5 });
-      if (order < 24 || order % 3 === 0) this.onCue({ t: 'pearl', k: Math.min(order, 24), i: this.cells[k]! });
+      this.particles.burst(p.x, p.y, p.z, this.time, this.faceColor, { shards: this.reducedMotion ? 0 : 7, smoke: 0, power: 4.5 });
+      if (order < 24 || order % 3 === 0) this.onCue({ t: 'cool', k: Math.min(order, 24), i: this.cells[k]! });
       this.retarget();
     }));
+    this.after(left.length * gap, () => this.arrange(left.map(({ k }) => k).sort((a, b) => this.grid[b * 3 + 1]! - this.grid[a * 3 + 1]!)));
     this.retarget();
   }
 
@@ -692,7 +710,7 @@ export class Stage {
     return this.awake > 0 || this.pending.length > 0 || !!this.blast || !this.rig.settled || this.particles.busy(this.time);
   }
 
-  /** Call every animation frame. Drops to a trickle when only the water moves. */
+  /** Call every animation frame. Drops to a trickle when nothing moves. */
   tick(nowMs: number) {
     const dtRaw = (nowMs - this.lastNow) / 1000;
     this.lastNow = nowMs;
@@ -778,6 +796,7 @@ export class Stage {
       if (Math.abs(dg) > (hinting !== 1 ? 0.35 : 0.004) || Math.abs(df) > 0.004) moving = 1;
       if (this.flip[k]! > 0) { this.flip[k] = Math.max(0, this.flip[k]! - dt * 12); moving = 1; }
       if (this.rise[k]! > 0) { this.rise[k]! += dt; if (this.rise[k]! > 1.2) this.rise[k] = 0; moving = 1; }
+      if (this.photo[k]! > 0 && this.photo[k]! < 1) { this.photo[k] = crisp ? 1 : Math.min(1, this.photo[k]! + dt * 1.5); moving = 1; }
       for (let a = k * 3; a < k * 3 + 3; a++) {
         if (!this.off[a] && !this.offV[a]) continue;
         for (let s = 0; s < steps; s++) {
@@ -864,17 +883,27 @@ export class Stage {
       const rising = this.rise[k]!;
       const m = rising ? 1 - Math.min(1, rising / 1.2) ** 3 : this.sm[k]!;
       if (m > 0.01) {
-        const o = nm++ * 4;
-        const won = this.ended === 'won';
-        const bob = won && !this.reducedMotion ? Math.sin(this.time * 1.7 + this.seed[k]! * 20) * 0.09 : 0;
-        const lift = rising ? rising * rising * 3.4 : 0;
-        mp[o] = x; mp[o + 1] = y + bob + lift; mp[o + 2] = z; mp[o + 3] = m;
-        if (won || rising) {
-          const a = (this.time * 0.7 + this.seed[k]! * 6) / 2;
-          qx = 0; qy = Math.sin(a); qz = 0; qw = Math.cos(a);
+        if (this.shown[k] === COOL || rising) {
+          // Every one of them turns to face the player.
+          const c = nc++ * 4, a = (this.rig.yaw + Math.sin(this.time * 1.9 + this.seed[k]! * 20) * 0.3) / 2;
+          const hop = this.ended === 'won' && !this.reducedMotion ? Math.abs(Math.sin(this.time * 2.6 + this.seed[k]! * 20)) * 0.16 : 0;
+          let size = m * 0.86;
+          if (this.photo[k]! > 0) {
+            // Then they line up for a group photo, facing the camera wherever it goes.
+            const t = this.photo[k]!, w = t * t * (3 - 2 * t), { u, v, gap } = this.line[k]!;
+            const cy = Math.cos(this.rig.yaw), sy = Math.sin(this.rig.yaw), arc = Math.sin(t * Math.PI) * 1.2;
+            x += (u * cy - x) * w; y += (v - y) * w + arc; z += (-u * sy - z) * w;
+            size *= 1 + (gap - 1) * w;
+          }
+          cp[c] = x; cp[c + 1] = y + hop + rising * rising * 3.4; cp[c + 2] = z; cp[c + 3] = size;
+          cr[c] = 0; cr[c + 1] = Math.sin(a); cr[c + 2] = 0; cr[c + 3] = Math.cos(a);
+          cl[c] = 0; cl[c + 1] = 0; cl[c + 2] = 3; cl[c + 3] = this.seed[k]!;
+          continue;
         }
+        const o = nm++ * 4;
+        mp[o] = x; mp[o + 1] = y; mp[o + 2] = z; mp[o + 3] = m;
         mr[o] = qx; mr[o + 1] = qy; mr[o + 2] = qz; mr[o + 3] = qw;
-        ml[o] = this.shown[k] === PEARL || rising ? 1 : 0; ml[o + 1] = this.heat[k]!; ml[o + 2] = 0; ml[o + 3] = this.seed[k]!;
+        ml[o] = 0; ml[o + 1] = this.heat[k]!; ml[o + 2] = 0; ml[o + 3] = this.seed[k]!;
       }
     }
     for (const [mesh, count] of [[this.cubes, nc], [this.numbers, nn], [this.mines, nm]] as const) {
@@ -919,9 +948,17 @@ export class Stage {
     this.renderer.render(this.scene, cam);
   }
 
-  /** Board and camera at rest. Stray bubbles do not count. */
+  /** Board and camera at rest. Stray smoke does not count. */
   get idle() { return !this.awake && !this.pending.length && !this.blast && this.rig.settled; }
   get themeId() { return this.theme.id; }
+}
+
+/** A cube with cut edges and flat facets, like the raised keys of the original. */
+function keycap(): BufferGeometry {
+  const g = new RoundedBoxGeometry(CUBE, CUBE, CUBE, 1, 0.085).toNonIndexed();
+  g.deleteAttribute('uv');
+  g.computeVertexNormals();
+  return g;
 }
 
 /** A contact mine: a ball with blunt horns. */

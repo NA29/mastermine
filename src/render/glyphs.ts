@@ -48,7 +48,7 @@ export function numberAtlas(font: string): DataTexture {
   const inside = new Float64Array(CELL * CELL), outside = new Float64Array(CELL * CELL);
   for (let n = 0; n <= 26; n++) {
     g.clearRect(0, 0, CELL, CELL);
-    g.font = `700 ${n > 9 ? 66 : 78}px ${font}`;
+    g.font = `800 ${n > 9 ? 58 : 78}px ${font}`;
     const m = g.measureText(String(n));
     g.fillText(String(n), CELL / 2, CELL / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
     const px = g.getImageData(0, 0, CELL, CELL).data;

@@ -15,16 +15,16 @@ export function levelSpec(level: LevelId, shape: ShapeId, mode: Mode, seed: numb
   return { shape, dims, mode, seed, noGuess, mines: Math.max(3, Math.round(topology(shape, dims).cells.length * density)) };
 }
 
-export interface Zone { id: string; name: string; depth: string }
+export interface Zone { id: string; name: string }
 export const ZONES: Zone[] = [
-  { id: 'sunlight', name: 'Sunlight', depth: '0 to 200 m' },
-  { id: 'twilight', name: 'Twilight', depth: '200 to 1,000 m' },
-  { id: 'midnight', name: 'Midnight', depth: '1,000 to 4,000 m' },
-  { id: 'abyss', name: 'Abyss', depth: '4,000 to 6,000 m' },
-  { id: 'trench', name: 'Trench', depth: '6,000 m and below' },
+  { id: 'small', name: 'Small ones' },
+  { id: 'odd', name: 'Odd shapes' },
+  { id: 'big', name: 'Bigger' },
+  { id: 'dense', name: 'Thicker' },
+  { id: 'last', name: 'The last four' },
 ];
 
-export interface Stop {
+export interface Mission {
   id: number;
   zone: string;
   name: string;
@@ -35,41 +35,41 @@ export interface Stop {
 
 type Row = [zone: number, name: string, shape: ShapeId, dims: Dims, mines: number, mode?: Mode];
 const ROWS: Row[] = [
-  [0, 'First breath', 'block', [4, 4, 4], 4],
-  [0, 'Sandbar', 'block', [7, 3, 7], 11],
-  [0, 'Stepping stones', 'stairs', [5, 5, 5], 7],
-  [0, 'Loose cargo', 'block', [5, 5, 5], 10, 'sweep'],
-  [0, 'Tide pool', 'ring', [9, 3, 9], 13],
+  [0, 'Four cubed', 'block', [4, 4, 4], 4],
+  [0, 'Slab', 'block', [7, 3, 7], 11],
+  [0, 'Staircase', 'stairs', [5, 5, 5], 7],
+  [0, 'Bomb squad', 'block', [5, 5, 5], 10, 'sweep'],
+  [0, 'Picture frame', 'ring', [9, 3, 9], 13],
 
-  [1, 'Bell jar', 'shell', [5, 5, 5], 12],
-  [1, 'Sea mount', 'pyramid', [9, 5, 9], 17],
-  [1, 'Crossed currents', 'cross', [8, 8, 8], 24],
-  [1, 'Chain reaction', 'sphere', [7, 7, 7], 21, 'sweep'],
-  [1, 'Drowned gate', 'arch', [9, 7, 4], 21],
+  [1, 'Hollow box', 'shell', [5, 5, 5], 12],
+  [1, 'Giza', 'pyramid', [9, 5, 9], 17],
+  [1, 'Junction', 'cross', [8, 8, 8], 24],
+  [1, 'Wrecking ball', 'sphere', [7, 7, 7], 21, 'sweep'],
+  [1, 'Doorway', 'arch', [9, 7, 4], 21],
 
-  [2, 'Bathysphere', 'sphere', [8, 8, 8], 32],
-  [2, 'Rogue wave', 'wave', [9, 8, 6], 28],
-  [2, 'Undertow', 'block', [7, 7, 7], 40, 'sweep'],
-  [2, 'Hourglass', 'hourglass', [8, 9, 8], 37],
-  [2, 'Sunken temple', 'spindle', [9, 9, 9], 32],
+  [2, 'Marble', 'sphere', [8, 8, 8], 32],
+  [2, 'Corrugated', 'wave', [9, 8, 6], 28],
+  [2, 'Red wire', 'block', [7, 7, 7], 40, 'sweep'],
+  [2, 'Egg timer', 'hourglass', [8, 9, 8], 37],
+  [2, 'Spinning top', 'spindle', [9, 9, 9], 32],
 
-  [3, 'Black diamond', 'diamond', [10, 10, 10], 44],
-  [3, 'Pressure hull', 'shell', [9, 9, 9], 56],
-  [3, 'Long descent', 'block', [5, 16, 5], 44],
-  [3, 'Drift net', 'ring', [12, 5, 12], 52, 'sweep'],
+  [3, 'Rough diamond', 'diamond', [10, 10, 10], 44],
+  [3, 'Strongbox', 'shell', [9, 9, 9], 56],
+  [3, 'Chimney', 'block', [5, 16, 5], 38],
+  [3, 'Doughnut', 'ring', [12, 5, 12], 52, 'sweep'],
   [3, 'Ziggurat', 'pyramid', [13, 7, 13], 66],
 
-  [4, 'Great cross', 'cross', [11, 11, 11], 70],
-  [4, 'Leviathan', 'sphere', [11, 11, 11], 104],
-  [4, 'Minefield', 'block', [9, 9, 9], 100, 'sweep'],
-  [4, 'Challenger Deep', 'block', [10, 10, 10], 140],
+  [4, 'First aid', 'cross', [11, 11, 11], 62],
+  [4, 'Small planet', 'sphere', [11, 11, 11], 104],
+  [4, 'Blue wire', 'block', [9, 9, 9], 100, 'sweep'],
+  [4, 'One thousand', 'block', [10, 10, 10], 140],
 ];
 
 export const parFor = (cells: number, mines: number) => Math.round((8 + mines * 6 + cells * 0.25) / 10) * 10;
 
-export const STOPS: Stop[] = ROWS.map(([zone, name, shape, dims, mines, mode = 'classic'], k) => ({
+export const MISSIONS: Mission[] = ROWS.map(([zone, name, shape, dims, mines, mode = 'classic'], k) => ({
   id: k + 1, zone: ZONES[zone]!.id, name,
-  spec: { shape, dims, mines, mode, seed: hash('fathom-stop-' + (k + 1)), noGuess: true },
+  spec: { shape, dims, mines, mode, seed: hash('mission-' + (k + 1)), noGuess: true },
   par: parFor(topology(shape, dims).cells.length, mines),
 }));
 
@@ -78,9 +78,9 @@ export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()
 
 export interface Daily { day: string; name: string; spec: BoardSpec; start: number }
 
-/** The week builds up: gentle on Monday, a proper dive on Sunday. */
+/** The week builds up: gentle on Monday, a proper fight on Sunday. */
 export function daily(day: string): Daily {
-  const seed = hash('fathom-daily-' + day);
+  const seed = hash('daily-' + day);
   const r = rng(seed);
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   const weekday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;

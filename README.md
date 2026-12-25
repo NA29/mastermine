@@ -1,7 +1,7 @@
-# Fathom
+# Determine
 
-Minesweeper with depth. Some cubes in the block hide naval mines. Open all the others. The numbers left
-behind count the mines among the up to 26 cubes that touch them.
+3D minesweeper that never makes you guess. Some cubes in the block hide mines. Open all the others. The numbers
+left behind count the mines among the up to 26 cubes that touch them.
 
 Runs in any current browser on a laptop, phone or tablet, installs as an app, and works offline.
 
@@ -20,17 +20,17 @@ npm run build      # static site in dist/, host it anywhere
 | Slide | Shift + drag | Shift or right drag | two fingers |
 | Open | click, or point and press Space | click | tap |
 | Flag | two-finger click, or point and press F | right click | hold, or the Flag tool |
-| Look into a number | click it | click it | tap it |
+| Focus a number | click it | click it | tap it |
 
-`E` / `Q` peel layers, `X` spreads the cubes, `H` hints, `C` recentres, `N` starts a new board, arrow keys
+`E` / `Q` peel layers, `X` spreads the cubes, `H` hints, `C` recentres, `N` starts a new board, `M` mutes, arrow keys
 move between cubes, `Esc` steps back out of anything. Everything is listed under How to play.
 
 ## What is in it
 
-- **Free dive**: easy, medium, hard or custom, twelve shapes, two sets of rules.
-  Classic flags mines. Sweep defuses them, and the numbers fall as they go.
-- **Daily dive**: one board a day, the same for everyone.
-- **Expedition**: 24 stops with up to three stars each.
+- **New game**: easy, medium, hard or custom, twelve shapes, two sets of rules.
+  Classic flags mines. Defuse takes them out, and the numbers drop as they go.
+- **Daily**: one board a day, the same for everyone.
+- **Missions**: 24 blocks with up to three flags each.
 - **No guessing**: every new board is proven solvable by logic from the first cube you open.
 - **Hints that explain themselves**, take-backs, a lesson, four themes, reduced motion, single-colour numbers.
 

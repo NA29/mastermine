@@ -56,7 +56,7 @@ test('a whole classic game can be won with the mouse', async ({ page }) => {
 test('a whole sweep game can be won with the mouse', async ({ page }) => {
   test.setTimeout(90_000);
   const errors = await visit(page, orbitWheel);
-  await dive(page, 'Easy', 'Sweep', 'Sphere');
+  await dive(page, 'Easy', 'Defuse', 'Sphere');
   await playToTheEnd(page);
   expect(await app(page, 'status')).toBe('won');
   expect(errors).toEqual([]);

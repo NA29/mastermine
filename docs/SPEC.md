@@ -1,13 +1,14 @@
-# Fathom: product spec
+# Determine: product spec
 
-Fathom is minesweeper with depth. A lattice of cubes hangs in water. Some hold naval mines. Numbers
-left behind by opened cubes say how many of the (up to 26) touching cubes are mined.
+Determine is 3D minesweeper. A block of cubes hangs in a tiled room. Some hold mines. Numbers left behind by
+opened cubes say how many of the (up to 26) touching cubes are mined. The name has "mine" in it, and to
+determine is all the player ever does: every board can be worked out.
 
 The reference is egraether's Mine3D. This is a new game, not a port: no code or assets are reused.
 
 ## What was wrong with the original, and our answer
 
-| Problem in Mine3D | Answer in Fathom |
+| Problem in Mine3D | Answer in Determine |
 | --- | --- |
 | Click held > 250 ms is silently dropped | Clicks are decided by travel, never by time |
 | Needs right-drag, middle-click, mouse wheel | Trackpad first: two-finger swipe orbits, pinch zooms, keys act on the hovered cube |
@@ -25,7 +26,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R1.1 First opened cube and all its neighbours are never mines (when the board has room).
 - R1.2 Opening a 0 opens its whole connected region.
 - R1.3 Classic: flag mines. Win when every safe cube is open.
-- R1.4 Sweep: defuse mines instead. A defused mine lowers its neighbours' numbers, a number that reaches 0
+- R1.4 Defuse (`sweep` in code): take mines out instead. A defused mine lowers its neighbours' numbers, a number that reaches 0
   opens its neighbours. Defusing a safe cube loses.
 - R1.5 Chord: clicking a number whose flags match opens the rest.
 - R1.6 "No guessing" is on by default. The solver proves the board from the first click.
@@ -47,11 +48,11 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R3.4 Hints name the numbers that justify the move, in words, and light them up.
 
 ### R4 Content
-- R4.1 Free dive: easy, medium, hard, custom; classic and sweep; several shapes.
-- R4.2 Expedition: at least 20 hand-tuned levels over ocean zones, varied shapes, up to 3 stars each.
-- R4.3 Daily dive: same board for everyone that day, streak, shareable result.
+- R4.1 New game: easy, medium, hard, custom; classic and defuse; several shapes.
+- R4.2 Missions: at least 20 hand-tuned blocks in groups, varied shapes, up to 3 flags each.
+- R4.3 Daily: same board for everyone that day, streak, shareable result.
 - R4.4 Interactive tutorial, worded for the device in use.
-- R4.5 Logbook: best times, win rate, streaks per difficulty.
+- R4.5 Stats: best times, win rate, streaks per difficulty.
 - R4.6 Unfinished games resume after a reload.
 
 ### R5 Look, sound, feel
@@ -59,7 +60,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R5.2 Loss is a physical event: cubes are thrown, collide, and drift back to show the board.
 - R5.3 Win is a celebration distinct from anything else in the game.
 - R5.4 At least four themes. Numbers stay legible in all of them.
-- R5.5 Reduced motion, sound, ambience, haptics and colour-blind-safe numbers are respected or offered.
+- R5.5 Reduced motion, sound, haptics and colour-blind-safe numbers are respected or offered.
 
 ### R6 Performance
 - R6.1 10x10x10 board: 60 fps sustained while orbiting on the target Mac at DPR 2, p95 frame < 17 ms.
@@ -71,6 +72,18 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 ### R7 Quality
 - R7.1 No console errors in any flow. R7.2 Works from 360x640 to 2560x1440, portrait and landscape.
 - R7.3 Installable, playable offline after first load.
+
+### R8 Identity
+- R8.1 Everything comes from minesweeper itself: grey keys with cut edges, the blue 1, green 2, red 3 colour
+  code, red seven-segment counters, a yellow face between them that is the new-game button. The face is a cube.
+- R8.2 One rule for the interface: what stands up can be pressed, what lies flat is there to be read.
+  On means flagged. Progress is flags. The title menu is a patch of unopened field.
+- R8.3 It must not look machine-made. Not allowed: italic serif headlines, cream paper, purple gradients, glass,
+  glow, rounded floating cards, eyebrow labels, emoji, decorative icons in circles, taglines in threes, dashes and
+  dots as decoration, "from X to Y" copy, themed vocabulary where a plain word exists.
+- R8.4 Something should make the player smile: the title block solves itself, the face holds its breath while a
+  cube is held down, defused mines put on sunglasses, and after a win they line up for a photo.
+- R8.5 Every theme is its own idea, not a recolour: Classic (1990), Night, Hazard (black on yellow), Felt (card table).
 
 ## Architecture
 
@@ -89,5 +102,6 @@ Rules never wait for animation: input is accepted while a cascade is still playi
 2. End-to-end tests with real pointer, wheel, touch and key events in Chrome, WebKit and mobile emulation.
 3. A bot that plays whole games through the screen: it projects cubes to pixels and clicks them.
 4. Frame timing on the largest standard board.
-5. Independent reviewers (different models) scoring: rules, controls, visuals, UI, fun, performance.
+5. Independent reviewers (different models) scoring: rules, controls, visuals, UI, fun, performance,
+   and identity (R8): would a design jury call this distinctive, tasteful and human-made?
    Anything under 8/10, and any reproducible bug, goes back to work.

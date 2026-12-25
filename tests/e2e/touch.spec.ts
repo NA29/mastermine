@@ -9,7 +9,7 @@ test('tap opens, hold flags, drag turns, pinch zooms, tool switches', async ({ p
   const errors = await visit(page);
   await dive(page, 'Easy');
   const cdp = await context.newCDPSession(page), [x, y] = centre(page);
-  const rig = () => page.evaluate(() => [window.fathom.stage.rig.yaw, window.fathom.stage.rig.zoomLevel] as const);
+  const rig = () => page.evaluate(() => [window.determine.stage.rig.yaw, window.determine.stage.rig.zoomLevel] as const);
 
   await send(cdp, 'touchStart', [[x, y]]); await page.waitForTimeout(550); await send(cdp, 'touchEnd', []);
   expect(await app(page, 'minesLeft')).toBe(9);
@@ -48,10 +48,10 @@ for (const [w, h] of [[360, 640], [393, 852], [852, 393], [768, 1024]] as const)
     await visit(page);
     const wide = () => page.evaluate(() => [...document.querySelectorAll('#ui button, #ui h1, #ui h2, #ui p')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }).map((e) => e.textContent));
     expect(await wide()).toEqual([]);
-    for (const b of ['Free dive', 'Daily dive', 'Expedition', 'Settings']) await expect(page.getByRole('button', { name: new RegExp(b) })).toBeInViewport({ ratio: 0.9 });
+    for (const b of ['New game', 'Daily', 'Missions', 'Settings']) await expect(page.getByRole('button', { name: new RegExp(b) })).toBeInViewport({ ratio: 0.9 });
     await dive(page, 'Easy');
     expect(await wide()).toEqual([]);
-    const boxes = await page.evaluate(() => ['.dock', '.depth', '.top .gauges'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as const; }));
+    const boxes = await page.evaluate(() => ['.dock', '.depth', '.console'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as const; }));
     for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) {
       const [p, q] = [boxes[a]!, boxes[b]!];
       expect(p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3], `${a} overlaps ${b}`).toBe(false);
@@ -65,7 +65,7 @@ test('two fingers slide, a third does not disturb them, an interrupted drag stop
   await visit(page);
   await dive(page, 'Easy');
   const cdp = await context.newCDPSession(page);
-  const state = () => page.evaluate(() => { const { rig } = window.fathom.stage, p = window.fathom.stage.project(62); return { x: p.x, y: p.y, zoom: rig.zoomLevel, yaw: rig.yaw }; });
+  const state = () => page.evaluate(() => { const { rig } = window.determine.stage, p = window.determine.stage.project(62); return { x: p.x, y: p.y, zoom: rig.zoomLevel, yaw: rig.yaw }; });
 
   const a = await state();
   await send(cdp, 'touchStart', [[120, 280], [230, 280]]);
@@ -97,8 +97,8 @@ test('two fingers slide, a third does not disturb them, an interrupted drag stop
 test('scrolling a panel leaves its sliders alone', async ({ page, context }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await visit(page);
-  await page.getByRole('button', { name: /Free dive/ }).tap();
-  await page.getByRole('radio', { name: 'Custom' }).tap();
+  await page.getByRole('button', { name: /New game/ }).tap();
+  await page.getByRole('radio', { name: /^Custom/ }).tap();
   await page.waitForTimeout(500);
   const cdp = await context.newCDPSession(page), body = page.locator('.body');
   const values = () => page.locator('input[type=range]').evaluateAll((all) => all.map((e) => (e as HTMLInputElement).value));

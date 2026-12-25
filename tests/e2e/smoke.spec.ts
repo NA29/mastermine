@@ -3,8 +3,8 @@ import { app, dive, settle, visit } from './helpers';
 
 test('starts, opens a cube, shows every sheet, without errors', async ({ page }) => {
   const errors = await visit(page);
-  await expect(page.getByRole('heading', { name: 'Fathom' })).toBeVisible();
-  for (const [button, sheet] of [['Logbook', 'Logbook'], ['Settings', 'Settings'], ['How to play', 'How to play'], ['Expedition', 'Expedition']] as const) {
+  await expect(page.getByRole('heading', { name: 'Determine' })).toBeVisible();
+  for (const [button, sheet] of [['Stats', 'Stats'], ['Settings', 'Settings'], ['How to play', 'How to play'], ['Missions', 'Missions']] as const) {
     await page.getByRole('button', { name: button }).first().click();
     await expect(page.getByRole('dialog', { name: sheet })).toBeVisible();
     await page.getByRole('button', { name: 'Close' }).click();

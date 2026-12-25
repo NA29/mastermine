@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { aim, app, dive, find, game, settle, visit } from './helpers';
 
-const yaw = (page: any) => page.evaluate(() => [window.fathom.stage.rig.yaw, window.fathom.stage.rig.pitch, window.fathom.stage.rig.zoomLevel]);
+const yaw = (page: any) => page.evaluate(() => [window.determine.stage.rig.yaw, window.determine.stage.rig.pitch, window.determine.stage.rig.zoomLevel]);
 const opened = (page: any) => game(page, (g) => g.topo.cells.filter((c: number) => g.state[c] === 1).length);
 
 test.beforeEach(async ({ page }) => { await visit(page); await dive(page); });
@@ -35,7 +35,7 @@ test('clicking to catch a spinning block only stops it', async ({ page }) => {
   await page.mouse.move(1000, 450, { steps: 4 });
   await page.mouse.up();
   await page.mouse.click(720, 450);
-  expect(await page.evaluate(() => window.fathom.stage.rig.spinning)).toBe(false);
+  expect(await page.evaluate(() => window.determine.stage.rig.spinning)).toBe(false);
   await page.waitForTimeout(150);
   expect(await app(page, 'status')).toBe('ready');
 });
@@ -55,7 +55,7 @@ test('trackpad: two-finger swipe orbits, pinch zooms', async ({ page }) => {
 });
 
 test('right click flags, blocks opening, and a second one clears it', async ({ page }) => {
-  const c = await page.evaluate(() => window.fathom.stage.pick(0, 0));
+  const c = await page.evaluate(() => window.determine.stage.pick(0, 0));
   await page.mouse.click(720, 450, { button: 'right' });
   expect(await game(page, (g) => g.state.indexOf(2))).toBe(c);
   await page.mouse.click(720, 450);
@@ -82,7 +82,7 @@ test('the whole game can be played from the keyboard', async ({ page }) => {
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await settle(page);
   await page.keyboard.press('ArrowDown');
-  expect(await page.evaluate(() => window.fathom.stage.hovered)).toBeGreaterThanOrEqual(0);
+  expect(await page.evaluate(() => window.determine.stage.hovered)).toBeGreaterThanOrEqual(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -97,9 +97,9 @@ test('numbers isolate on click, chord when satisfied, mark when forced', async (
   let n = -1, at = null;
   for (const c of ids) if ((at = await aim(page, c))) { n = c; break; }
   await page.mouse.click(at!.x, at!.y);
-  expect(await page.evaluate(() => window.fathom.stage.focus)).toBe(n);
+  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(n);
   await page.keyboard.press('Escape');
-  expect(await page.evaluate(() => window.fathom.stage.focus)).toBe(-1);
+  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(-1);
   await settle(page);
   const forced = await game(page, (g) => g.topo.cells.filter((c: number) => g.canMarkAll(c)));
   if (forced.length) {
@@ -119,7 +119,7 @@ test('peel and spread reveal the middle and never lose a cube', async ({ page })
   await page.mouse.up();
   expect(await app(page, 'peel')).toBe(2);
   await settle(page);
-  expect(await page.evaluate(() => window.fathom.stage.reachable(62))).toBe(true);
+  expect(await page.evaluate(() => window.determine.stage.reachable(62))).toBe(true);
   await page.keyboard.press('q'); await page.keyboard.press('q');
   expect(await app(page, 'peel')).toBe(0);
   await page.keyboard.press('x');

@@ -1,34 +1,34 @@
 import { expect, type Page } from '@playwright/test';
 
 /* The page exposes its state at ?test so tests know where cubes are. Every action still goes through real input. */
-declare global { interface Window { fathom: any } }
+declare global { interface Window { determine: any } }
 
 export async function visit(page: Page, seed: Record<string, unknown> = {}) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.addInitScript((s) => { if (sessionStorage.seeded) return; sessionStorage.seeded = '1'; for (const [k, v] of Object.entries(s)) localStorage.setItem('fathom.' + k, JSON.stringify(v)); }, seed);
+  await page.addInitScript((s) => { if (sessionStorage.seeded) return; sessionStorage.seeded = '1'; for (const [k, v] of Object.entries(s)) localStorage.setItem('determine.' + k, JSON.stringify(v)); }, seed);
   await page.goto('/?test');
-  await page.waitForFunction(() => window.fathom && document.body.classList.contains('ready'));
+  await page.waitForFunction(() => window.determine && document.body.classList.contains('ready'));
   return errors;
 }
-export const game = <T>(page: Page, f: (g: any, s: any) => T) => page.evaluate(`(${f})(window.fathom.session.game, window.fathom.stage)`) as Promise<T>;
-export const app = <T = any>(page: Page, k: string) => page.evaluate((k) => window.fathom.app[k].value, k) as Promise<T>;
-export const settle = async (page: Page) => { await page.waitForFunction(() => window.fathom.stage.idle, null, { timeout: 7000 }); };
+export const game = <T>(page: Page, f: (g: any, s: any) => T) => page.evaluate(`(${f})(window.determine.session.game, window.determine.stage)`) as Promise<T>;
+export const app = <T = any>(page: Page, k: string) => page.evaluate((k) => window.determine.app[k].value, k) as Promise<T>;
+export const settle = async (page: Page) => { await page.waitForFunction(() => window.determine.stage.idle, null, { timeout: 7000 }); };
 
-export async function dive(page: Page, level: 'Easy' | 'Medium' | 'Hard' = 'Easy', mode: 'Classic' | 'Sweep' = 'Classic', shape = 'Block') {
-  await page.getByRole('button', { name: /Free dive/ }).click();
+export async function dive(page: Page, level: 'Easy' | 'Medium' | 'Hard' = 'Easy', mode: 'Classic' | 'Defuse' = 'Classic', shape = 'Block') {
+  await page.getByRole('button', { name: /New game/ }).click();
   await page.getByRole('radio', { name: mode, exact: true }).click();
-  await page.getByRole('radio', { name: level, exact: true }).click();
+  await page.getByRole('radio', { name: new RegExp('^' + level) }).click();
   await page.getByRole('radio', { name: shape, exact: true }).click();
-  await page.getByRole('button', { name: 'Dive', exact: true }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await settle(page);
 }
 
 /** A point on screen that really hits this cell, or null when something is in front of it. */
 export const aim = (page: Page, cell: number) => page.evaluate((c) => {
-  const { stage } = window.fathom, p = stage.project(c);
+  const { stage } = window.determine, p = stage.project(c);
   for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [16, 16], [-16, 16], [16, -16], [-16, -16], [0, 24], [0, -24], [24, 0], [-24, 0]]) {
     const x = Math.round(p.x + dx!), y = Math.round(p.y + dy!);
     // Nobody aims at the last pixel of an edge: want a little room on every side.

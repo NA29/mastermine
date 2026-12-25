@@ -1,5 +1,5 @@
 /**
- * The shock wave after a mine goes off. A small rigid-body simulation: impulses, spin, water drag and
+ * The shock wave after a mine goes off. A small rigid-body simulation: impulses, spin, air drag and
  * sphere collisions through a hash grid, followed by springs that pull every cube back home.
  */
 export class Blast {

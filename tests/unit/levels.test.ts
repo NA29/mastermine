@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game, type BoardSpec } from '../../src/core/game';
 import { generate } from '../../src/core/generator';
-import { LEVELS, STOPS, ZONES, daily, dayKey, levelSpec } from '../../src/core/levels';
+import { LEVELS, MISSIONS, ZONES, daily, dayKey, levelSpec } from '../../src/core/levels';
 import { SHAPES, topology } from '../../src/core/topology';
 import { hint } from '../../src/core/hint';
 import { TUTORIAL, TUTORIAL_START } from '../../src/app/tutorial';
@@ -10,13 +10,13 @@ const proven = (spec: BoardSpec, start: number) =>
   generate(topology(spec.shape, spec.dims), spec, start).proven;
 
 describe('content', () => {
-  it('expedition has 20+ stops over every zone, in order', () => {
-    expect(STOPS.length).toBeGreaterThanOrEqual(20);
-    expect(new Set(STOPS.map((s) => s.zone)).size).toBe(ZONES.length);
-    expect(STOPS.map((s) => s.id)).toEqual(STOPS.map((_, k) => k + 1));
-    expect(new Set(STOPS.map((s) => s.name)).size).toBe(STOPS.length);
+  it('there are 20+ missions over every zone, in order', () => {
+    expect(MISSIONS.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(MISSIONS.map((s) => s.zone)).size).toBe(ZONES.length);
+    expect(MISSIONS.map((s) => s.id)).toEqual(MISSIONS.map((_, k) => k + 1));
+    expect(new Set(MISSIONS.map((s) => s.name)).size).toBe(MISSIONS.length);
   });
-  it.each(STOPS.map((s) => [s.id, s] as const))('stop %i can always be solved without guessing', (_id, s) => {
+  it.each(MISSIONS.map((s) => [s.id, s] as const))('mission %i can always be solved without guessing', (_id, s) => {
     const topo = topology(s.spec.shape, s.spec.dims);
     expect(new Game(s.spec).spec.mines).toBe(s.spec.mines);
     for (let k = 0; k < 5; k++) expect(proven(s.spec, topo.cells[(k * 7919 + 3) % topo.cells.length]!)).toBe(true);
@@ -40,7 +40,7 @@ describe('shapes are fair', () => {
   it.each(SHAPES)('%s has (almost) no twin cubes at standard sizes', (shape) => {
     for (const n of [5, 7, 10]) expect(twins(shape, [n, n, n]).length / topology(shape, [n, n, n]).cells.length, `${n}`).toBeLessThan(0.04);
   });
-  it.each(STOPS.map((s) => [s.id, s] as const))('stop %i has (almost) no twins', (_i, s) => {
+  it.each(MISSIONS.map((s) => [s.id, s] as const))('mission %i has (almost) no twins', (_i, s) => {
     expect(twins(s.spec.shape, s.spec.dims).length / topology(s.spec.shape, s.spec.dims).cells.length).toBeLessThan(0.04);
   });
 });

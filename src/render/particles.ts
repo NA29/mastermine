@@ -1,9 +1,8 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Points,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Points,
   ShaderMaterial, type IUniform,
 } from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { bubbleFrag, bubbleVert, shardFrag, shardVert } from './shaders';
+import { shardFrag, shardVert, smokeFrag, smokeVert } from './shaders';
 
 type Uniforms = Record<string, IUniform>;
 
@@ -38,14 +37,14 @@ class Ring {
 
 export class Particles {
   readonly shards: Mesh;
-  readonly bubbles: Points;
+  readonly smoke: Points;
   private readonly shardRing: Ring;
-  private readonly bubbleRing: Ring;
-  readonly bubbleColor = new Color();
+  private readonly smokeRing: Ring;
+  readonly smokeColor = new Color();
   private readonly scale = { value: 1 };
 
   constructor(shared: Uniforms) {
-    const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.16);
+    const box = new BoxGeometry(1, 1, 1);
     const g = new InstancedBufferGeometry();
     g.index = box.index;
     g.setAttribute('position', box.getAttribute('position'));
@@ -59,25 +58,25 @@ export class Particles {
     this.shards = new Mesh(g, new ShaderMaterial({ vertexShader: shardVert, fragmentShader: shardFrag, uniforms: shared }));
     this.shards.frustumCulled = false;
 
-    const B = 2600;
+    const B = 600;
     const p = new BufferGeometry();
     const b = [new BufferAttribute(new Float32Array(B * 4), 4), new BufferAttribute(new Float32Array(B * 4), 4), new BufferAttribute(new Float32Array(B), 1)];
     (b[0]!.array as Float32Array).fill(-1e3);
     p.setAttribute('position', new BufferAttribute(new Float32Array(B * 3), 3));
     p.setAttribute('iStart', b[0]!); p.setAttribute('iVel', b[1]!); p.setAttribute('iLife', b[2]!);
-    this.bubbleRing = new Ring(B, b);
-    this.bubbles = new Points(p, new ShaderMaterial({
-      vertexShader: bubbleVert, fragmentShader: bubbleFrag, transparent: true, depthWrite: false,
-      uniforms: { ...shared, uColor: { value: this.bubbleColor }, uScale: this.scale },
+    this.smokeRing = new Ring(B, b);
+    this.smoke = new Points(p, new ShaderMaterial({
+      vertexShader: smokeVert, fragmentShader: smokeFrag, transparent: true, depthWrite: false,
+      uniforms: { ...shared, uColor: { value: this.smokeColor }, uScale: this.scale },
     }));
-    this.bubbles.frustumCulled = false;
-    this.bubbles.renderOrder = 5;
+    this.smoke.frustumCulled = false;
+    this.smoke.renderOrder = 5;
   }
 
   setPointScale(v: number) { this.scale.value = v; }
-  busy(now: number) { return now < Math.max(this.shardRing.busyUntil, this.bubbleRing.busyUntil); }
+  busy(now: number) { return now < Math.max(this.shardRing.busyUntil, this.smokeRing.busyUntil); }
 
-  burst(x: number, y: number, z: number, now: number, color: Color, o: { shards: number; bubbles: number; power: number; size?: number }) {
+  burst(x: number, y: number, z: number, now: number, color: Color, o: { shards: number; smoke: number; power: number; size?: number; puff?: number }) {
     const r = () => Math.random() - 0.5;
     for (let k = 0; k < o.shards; k++) {
       const dx = r(), dy = r(), dz = r(), l = Math.hypot(dx, dy, dz) || 1, p = o.power * (0.5 + Math.random());
@@ -89,15 +88,15 @@ export class Particles {
         [color.r * t, color.g * t, color.b * t, life],
       ], now + life);
     }
-    for (let k = 0; k < o.bubbles; k++) {
-      const life = 0.9 + Math.random() * 1.5;
-      this.bubbleRing.write([
-        [x + r() * 0.7, y + r() * 0.7, z + r() * 0.7, now + Math.random() * 0.1],
-        [r() * o.power * 1.5, r() * o.power, r() * o.power * 1.5, 0.05 + Math.random() ** 3 * 0.17],
+    for (let k = 0; k < o.smoke; k++) {
+      const life = 0.5 + Math.random() * 0.6;
+      this.smokeRing.write([
+        [x + r() * 0.7, y + r() * 0.7, z + r() * 0.7, now + Math.random() * 0.12],
+        [r() * o.power * 2.4, r() * o.power * 1.8, r() * o.power * 2.4, (o.puff ?? 0.6) * (0.45 + Math.random() * 0.9)],
         [life],
       ], now + life + 0.1);
     }
   }
 
-  flush() { this.shardRing.flush(); this.bubbleRing.flush(); }
+  flush() { this.shardRing.flush(); this.smokeRing.flush(); }
 }

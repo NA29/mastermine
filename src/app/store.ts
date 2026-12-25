@@ -4,7 +4,6 @@ import type { ThemeId } from '../render/themes';
 export interface Settings {
   theme: ThemeId | 'auto';
   volume: number;
-  ambience: boolean;
   scroll: 'auto' | 'orbit' | 'zoom';
   invert: boolean;
   sensitivity: number;
@@ -14,7 +13,7 @@ export interface Settings {
   motion: 'auto' | 'full' | 'reduced';
 }
 export const DEFAULTS: Settings = {
-  theme: 'auto', volume: 0.8, ambience: true, scroll: 'auto', invert: false, sensitivity: 1,
+  theme: 'auto', volume: 0.8, scroll: 'auto', invert: false, sensitivity: 1,
   noGuess: true, plainNumbers: false, haptics: true, motion: 'auto',
 };
 
@@ -24,6 +23,7 @@ export interface Log {
   seconds: number;
   cubes: number;
   mines: number;
+  /** Flags earned per mission, 1 to 3. */
   stars: Record<number, number>;
   dailies: Record<string, { time: number; clean: boolean }>;
 }
@@ -32,13 +32,13 @@ export const EMPTY_LOG: Log = { entries: {}, seconds: 0, cubes: 0, mines: 0, sta
 export type RunKind =
   | { kind: 'free'; key: string; label: string }
   | { kind: 'daily'; day: string }
-  | { kind: 'stop'; id: number }
+  | { kind: 'mission'; id: number }
   | { kind: 'tutorial' };
 
 export interface SavedRun { run: RunKind; game: Saved; seconds: number; hints: number; rewinds: number }
-export interface LastDive { level: string; shape: string; mode: string; dims: [number, number, number]; mines: number }
+export interface LastGame { level: string; shape: string; mode: string; dims: [number, number, number]; mines: number }
 
-const PREFIX = 'fathom.';
+const PREFIX = 'determine.';
 
 /** Storage can be missing, full or hold anything. None of that may stop the game. */
 export function read<T extends object>(key: string, fallback: T): T {

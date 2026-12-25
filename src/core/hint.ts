@@ -48,6 +48,6 @@ function why(d: Deduction, game: Game): string {
     case 'cases':
       return `Every way to satisfy ${d.because.length > 1 ? `these ${d.because.length} numbers` : 'this number'} agrees.`;
     case 'count':
-      return 'Count the mines left in the water.';
+      return 'Go by the number of mines left.';
   }
 }

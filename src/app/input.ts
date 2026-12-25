@@ -1,5 +1,5 @@
 import type { Stage } from '../render/stage';
-import { panel, peel, pointer, result, screen, session, set, settings, spread, tool } from './session';
+import { panel, peel, pointer, result, screen, session, settings, spread, tense, tool } from './session';
 import { sound } from '../audio/sound';
 
 const HOLD_MS = 340;
@@ -50,7 +50,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     turned += Math.abs(dx) + Math.abs(dy);
     if (turned > 0.9) { turned = 0; session.teach(true); }
   };
-  const cancelHold = () => { clearTimeout(hold); hold = 0; ring.classList.remove('on'); stage.press(-1); };
+  const cancelHold = () => { clearTimeout(hold); hold = 0; ring.classList.remove('on'); stage.press(-1); tense.value = false; };
   /** Measure a pinch afresh from the two fingers that lead it. */
   const spanFingers = () => {
     const [a, b] = [...fingers.values()] as [Finger, Finger];
@@ -81,7 +81,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     mode = wasSpinning ? 'spent' : 'maybe';
     if (mode === 'spent') return;
     downOn = pick(e.clientX, e.clientY);
-    if (downOn >= 0) stage.press(downOn);
+    if (downOn >= 0) { stage.press(downOn); tense.value = true; }
     if (e.pointerType !== 'mouse' && downOn >= 0) {
       ring.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
       ring.classList.add('on');
@@ -236,7 +236,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       panel.value = 'pause';
       return;
     }
-    if (k === 'm') { set('volume', settings.value.volume ? 0 : 0.8); return; }
+    if (k === 'm') return session.mute();
     if (!playing()) return;
     if (k === 'n') return session.again();
     if (result.value) return;

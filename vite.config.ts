@@ -11,10 +11,10 @@ const offline = (): Plugin => ({
     const files = ['./', './icon.svg', './icon-192.png', './icon-512.png', './icon-180.png', './manifest.webmanifest',
       ...Object.keys(bundle).filter((f) => !f.endsWith('.html') && !f.endsWith('.map') && !f.endsWith('.woff')).map((f) => './' + f)];
     const version = createHash('sha256').update(files.join()).digest('hex').slice(0, 10);
-    this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const CACHE = 'fathom-${version}';
+    this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const CACHE = 'determine-${version}';
 const FILES = ${JSON.stringify(files)};
 addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => skipWaiting())));
-addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('fathom-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => clients.claim())));
+addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('determine-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => clients.claim())));
 addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   // Pages come from the network when there is one, so updates arrive. Hashed files never change.
