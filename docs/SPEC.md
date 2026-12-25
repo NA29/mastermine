@@ -32,6 +32,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R1.6 "No guessing" is on by default. The solver proves the board from the first click.
 - R1.7 Same seed + same first cube = same board, on every machine.
 - R1.8 After a loss, one can rewind the fatal move. The run is then marked assisted and sets no records.
+  Only the mine that was hit is shown until the player gives up on the board.
 
 ### R2 Controls
 - R2.1 MacBook trackpad: swipe orbit, pinch zoom, click open, two-finger click flag. No drag needed.
@@ -39,13 +40,17 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R2.3 Touch: drag orbit, pinch zoom, tap acts with the chosen tool, hold does the other action.
 - R2.4 Keyboard: every action reachable, including moving a cursor through the lattice.
 - R2.5 A drag never opens a cube. A slow click always does. A tap that stops a spin does nothing else.
-- R2.6 The page never scrolls, zooms, selects text or opens a context menu during play.
+- R2.6 A double-click counts once. A click while the view is turning by itself counts for nothing.
+- R2.7 A new board started over an unfinished one can be undone.
+- R2.8 The page never scrolls, zooms, selects text or opens a context menu during play.
 
 ### R3 Reading the board
 - R3.1 Hover a number: its unresolved neighbours light up.
 - R3.2 Click an unsatisfied number: isolate it. Unrelated cubes shrink to specks. Esc or empty click leaves.
 - R3.3 Peel up to all but one layer from the side facing the camera. Spread to about 2x pitch.
 - R3.4 Hints name the numbers that justify the move, in words, and light them up.
+- R3.5 Two numbers at full size never cover each other. The one behind steps back until it is in the clear.
+- R3.6 Whatever a hint or a lesson points at can be seen and clicked from any side.
 
 ### R4 Content
 - R4.1 New game: easy, medium, hard, custom; classic and defuse; several shapes.
