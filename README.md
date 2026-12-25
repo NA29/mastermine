@@ -20,9 +20,10 @@ npm run build      # static site in dist/, host it anywhere
 | Slide | Shift + drag | Shift or right drag | two fingers |
 | Open | click, or point and press Space | click | tap |
 | Flag | two-finger click, or point and press F | right click | hold, or the Flag tool |
-| Focus a number | click it | click it | tap it |
+| See what a number touches | point at it | point at it | tap it |
+| Zoom in on a number | Z | Z | press and hold it |
 
-`E` / `Q` peel layers, `X` spreads the cubes, `H` hints, `C` recentres, `N` starts a new board, `M` mutes, arrow keys
+`X` spreads the cubes, `H` hints, `C` recentres, `N` starts a new board, `M` mutes, arrow keys
 move between cubes, `Esc` steps back out of anything. Everything is listed under How to play.
 
 ## What is in it

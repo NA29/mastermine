@@ -40,7 +40,7 @@ export const maxMines = (topo: Topology) => Math.max(1, Math.min(topo.cells.leng
 
 export class Game {
   readonly topo: Topology;
-  readonly spec: BoardSpec;
+  spec: BoardSpec;
   status: Status = 'ready';
   readonly state: Uint8Array;
   /** Remaining mines touching each cell. Only open cells' values are known to the player. */
@@ -79,8 +79,10 @@ export class Game {
     return this.status === 'won' || this.status === 'lost';
   }
 
-  place(mines: readonly number[], proven: boolean) {
+  /** A new layout may hold fewer mines than were asked for. A saved one may too, but there they were defused. */
+  place(mines: readonly number[], proven: boolean, saved = false) {
     if (this.placed) throw new Error('mines already placed');
+    if (!saved && mines.length !== this.spec.mines) this.spec = { ...this.spec, mines: mines.length };
     this.mines.fill(0);
     for (const m of mines) this.mines[m] = 1;
     this.placed = true;
@@ -223,10 +225,17 @@ export class Game {
   }
 
   save(): Saved {
+    return this.write(this.status, this.placed ? this.mines : null, this.state);
+  }
+  /** A lost game as it stood before the move that lost it. */
+  saveBefore(): Saved | null {
+    return this.status === 'lost' && this.undo ? this.write('playing', this.undo.mines, this.undo.state) : null;
+  }
+  private write(status: Status, mines: Uint8Array | null, state: Uint8Array): Saved {
     return {
-      spec: this.spec, status: this.status, proven: this.proven,
-      mines: this.placed ? this.topo.cells.filter((i) => this.mines[i]) : [],
-      state: this.topo.cells.map((i) => this.state[i]).join(''),
+      spec: this.spec, status, proven: this.proven,
+      mines: mines ? this.topo.cells.filter((i) => mines[i]) : [],
+      state: this.topo.cells.map((i) => state[i]).join(''),
     };
   }
 
@@ -236,7 +245,7 @@ export class Game {
     g.topo.cells.forEach((c, k) => (g.state[c] = +s.state[k]!));
     if (s.mines.length) {
       if (s.mines.some((m) => !g.topo.present[m])) throw new Error('bad save');
-      g.place(s.mines, s.proven);
+      g.place(s.mines, s.proven, true);
     } else g.recountFlags();
     g.status = s.status;
     return g;

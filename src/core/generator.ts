@@ -11,9 +11,41 @@ export interface Layout {
 }
 
 /** Work limit in attempts, not milliseconds, so the same seed gives the same board on slow machines. */
-const RESTARTS = 40, REPAIRS = 24;
+const MOST = 40, SHORT = 3, REPAIRS = 24;
 
-export function generate(topo: Topology, spec: Pick<BoardSpec, 'mines' | 'seed' | 'noGuess'>, start: number): Layout {
+/** Touching cubes with exactly the same neighbours. No number can ever tell them apart. */
+export function twins(topo: Topology): number[] {
+  const { cells, neighbors } = topo;
+  const same = (a: number, b: number) =>
+    neighbors[a]!.length === neighbors[b]!.length && neighbors[a]!.every((n) => n === b || neighbors[b]!.includes(n));
+  return cells.filter((a) => neighbors[a]!.some((b) => same(a, b)));
+}
+/** The most mines worth offering. Past this, blocks full of twins cannot be laid out without a guess. */
+export function fairCap(topo: Topology, noGuess: boolean): number {
+  // Wide and flat is nearly as hard: most cubes are at a face, where numbers have little to go on.
+  const flat = Math.min(...topo.dims) <= 5 && topo.cells.length > 250 ? 0.13 : 0.2;
+  const share = noGuess ? Math.min(flat, 5.5 / Math.max(1, twins(topo).length)) : 0.2;
+  return Math.max(1, Math.floor(topo.cells.length * share));
+}
+
+type Ask = Pick<BoardSpec, 'mines' | 'seed' | 'noGuess'>;
+
+/**
+ * Thin or tiny blocks cannot always hold the mines that were asked for without a guess somewhere.
+ * No guessing is the promise, so then the mines give way: the layout may hold fewer than the spec.
+ */
+export function generate(topo: Topology, spec: Ask, start: number): Layout {
+  // Every fixed board is found well within this. Big blocks take longer per try, so they get fewer.
+  let l = attempt(topo, spec, start, Math.max(4, Math.min(MOST, Math.ceil(10_000 / topo.cells.length)))), attempts = l.attempts;
+  for (let mines = spec.mines, k = 1; spec.noGuess && !l.proven && mines > 1; k++) {
+    mines -= Math.max(1, Math.round(mines * 0.05 * k));
+    l = attempt(topo, { ...spec, mines }, start, SHORT);
+    attempts += l.attempts;
+  }
+  return { ...l, attempts };
+}
+
+function attempt(topo: Topology, spec: Ask, start: number, restarts: number): Layout {
   const r = rng(mix(spec.seed, start));
   const near = new Set([start, ...topo.neighbors[start]!]);
   let pool = topo.cells.filter((c) => !near.has(c));
@@ -22,7 +54,7 @@ export function generate(topo: Topology, spec: Pick<BoardSpec, 'mines' | 'seed' 
 
   let attempts = 0;
   let best: { mines: Uint8Array; opened: number } | null = null;
-  for (let restart = 0; restart < (spec.noGuess ? RESTARTS : 1); restart++) {
+  for (let restart = 0; restart < (spec.noGuess ? restarts : 1); restart++) {
     let mines = scatter(topo, pool, spec.mines, r);
     if (!spec.noGuess) return { mines: list(topo, mines), proven: false, attempts: 1 };
     let result = solve(topo, mines, start);

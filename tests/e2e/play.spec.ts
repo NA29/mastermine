@@ -9,7 +9,6 @@ async function playToTheEnd(page: import('@playwright/test').Page) {
   await page.mouse.click(box.width / 2, box.height / 2);
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await settle(page);
-  let peeled = 0;
   for (let turn = 0; turn < 160 && (await app(page, 'status')) === 'playing'; turn++) {
     await page.keyboard.press('h');
     // Wait for the view to stop turning, as anyone would before clicking.
@@ -20,8 +19,8 @@ async function playToTheEnd(page: import('@playwright/test').Page) {
     for (const c of h.cells) if ((at = await aim(page, c))) { cell = c; break; }
     if (!at) { cell = h.cells[0]; at = await find(page, cell); }
     if (!at) {
-      // Buried: peel layers until it shows.
-      for (let k = 0; k < 8 && !at; k++) { await page.keyboard.press('e'); await settle(page); at = await aim(page, cell); peeled++; }
+      // Buried: pull the cubes apart.
+      await page.keyboard.press('x'); await settle(page); at = await find(page, cell);
     }
     expect(at, `cube ${cell} can be reached`).not.toBeNull();
     const button = h.kind === 'mine' ? 'right' : 'left';
@@ -36,10 +35,9 @@ async function playToTheEnd(page: import('@playwright/test').Page) {
     }
     if ((await app(page, 'status')) === 'won') break; // the camera now drifts for good
     await settle(page);
-    while ((await app<number>(page, 'peel')) > 0) await page.keyboard.press('q');
+    if (await app<number>(page, 'spread')) await page.keyboard.press('x');
     await settle(page);
   }
-  return peeled;
 }
 
 test('a whole classic game can be won with the mouse', async ({ page }) => {

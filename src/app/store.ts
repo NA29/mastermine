@@ -1,5 +1,7 @@
 import type { Saved } from '../core/game';
-import type { ThemeId } from '../render/themes';
+import { MISSIONS } from '../core/levels';
+import { SHAPES } from '../core/topology';
+import { THEMES, type ThemeId } from '../render/themes';
 
 export interface Settings {
   theme: ThemeId | 'auto';
@@ -9,12 +11,14 @@ export interface Settings {
   sensitivity: number;
   noGuess: boolean;
   plainNumbers: boolean;
+  /** A click on a number isolates it, instead of only lighting up what it touches. */
+  zoomNumbers: boolean;
   haptics: boolean;
   motion: 'auto' | 'full' | 'reduced';
 }
 export const DEFAULTS: Settings = {
   theme: 'auto', volume: 0.8, scroll: 'auto', invert: false, sensitivity: 1,
-  noGuess: true, plainNumbers: false, haptics: true, motion: 'auto',
+  noGuess: true, plainNumbers: false, zoomNumbers: false, haptics: true, motion: 'auto',
 };
 
 export interface Entry { played: number; won: number; best: number | null; streak: number; bestStreak: number }
@@ -55,8 +59,11 @@ export function read<T extends object>(key: string, fallback: T): T {
     return out as T;
   } catch { return structuredClone(fallback); }
 }
+export function readText(key: string): string | null {
+  try { return localStorage.getItem(PREFIX + key); } catch { return null; }
+}
 export function readRaw<T>(key: string): T | null {
-  try { return JSON.parse(localStorage.getItem(PREFIX + key) ?? 'null') as T | null; } catch { return null; }
+  try { return JSON.parse(readText(key) ?? 'null') as T | null; } catch { return null; }
 }
 export function write(key: string, value: unknown) {
   try {
@@ -67,6 +74,23 @@ export function write(key: string, value: unknown) {
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+export function readSettings(): Settings {
+  const s = read('settings', DEFAULTS);
+  const within = (v: number, lo: number, hi: number, or: number) => (v >= lo && v <= hi ? v : or);
+  return {
+    ...s, theme: s.theme !== 'auto' && Object.hasOwn(THEMES, s.theme) ? s.theme : 'auto',
+    volume: within(s.volume, 0, 1, DEFAULTS.volume), sensitivity: within(s.sensitivity, 0.1, 5, DEFAULTS.sensitivity),
+  };
+}
+/** The last block that was set up, or null if it makes no sense. */
+export function readLast(): LastGame | null {
+  const v: unknown = readRaw('last');
+  if (!isObject(v) || !SHAPES.some((s) => s === v.shape) || !isCount(v.mines) || typeof v.level !== 'string') return null;
+  const { dims } = v;
+  if (!Array.isArray(dims) || dims.length !== 3 || !dims.every((d) => Number.isInteger(d) && d >= 4 && d <= 12)) return null;
+  return v as unknown as LastGame;
+}
 
 /** Storage may have been edited, truncated or written by another version. Keep only what makes sense. */
 export function readLog(): Log {
@@ -85,7 +109,8 @@ export function readRun(key: 'run' | 'run-daily'): SavedRun | null {
   const v: unknown = readRaw(key);
   if (!isObject(v) || !isObject(v.run) || !isObject(v.game) || !isObject(v.game.spec) || !isCount(v.seconds)) return null;
   const { run } = v;
-  const known = run.kind === 'free' ? typeof run.label === 'string' : run.kind === 'daily' ? typeof run.day === 'string' : run.kind === 'mission' && Number.isInteger(run.id);
+  const known = run.kind === 'free' ? typeof run.label === 'string' && typeof run.key === 'string'
+    : run.kind === 'daily' ? typeof run.day === 'string' : run.kind === 'mission' && MISSIONS.some((m) => m.id === run.id);
   return known ? { ...(v as unknown as SavedRun), hints: isCount(v.hints) ? v.hints : 0, rewinds: isCount(v.rewinds) ? v.rewinds : 0 } : null;
 }
 export const onStorage = (f: (key: string) => void) => addEventListener('storage', (e) => { if (e.key?.startsWith(PREFIX)) f(e.key.slice(PREFIX.length)); });

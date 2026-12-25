@@ -1,6 +1,6 @@
 import { effect } from '@preact/signals';
 import type { Stage } from '../render/stage';
-import { blind, board, panel, peel, pointer, result, screen, session, settings, spread, tense, tool } from './session';
+import { blind, board, panel, pointer, result, screen, session, settings, spread, tense, tool } from './session';
 import { sound } from '../audio/sound';
 
 const HOLD_MS = 340;
@@ -80,7 +80,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     canvas.classList.remove('grabbing');
   };
   effect(() => { if (board.value) abandon(); });
-  effect(() => { if (peel.value >= 0 && cursor >= 0 && !stage.reachable(cursor)) setCursor(-1); });
+  effect(() => { void spread.value; if (cursor >= 0 && !stage.reachable(cursor)) setCursor(-1); });
   /** The last click that opened something. A second one right on top of it is half of a double-click. */
   let opened = { t: -1e9, x: 0, y: 0 };
 
@@ -207,12 +207,6 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
     rig.halt();
     if (e.ctrlKey || e.metaKey) return rig.zoomBy(Math.exp(Math.max(-60, Math.min(60, dy)) * 0.0105), ...at);
-    if (e.shiftKey) {
-      layers += (dy || dx) / 60;
-      const whole = Math.trunc(layers);
-      if (whole) { layers -= whole; session.setPeel(peel.value + whole); }
-      return;
-    }
     const want = settings.value.scroll;
     if (want !== 'auto') wheelKind = want;
     else {
@@ -229,7 +223,6 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     stage.hover(-1);
     spin(-dx * s, -dy * s);
   }, { passive: false });
-  let layers = 0;
 
   // Safari reports trackpad pinches as its own gesture events.
   let pinch = 1;
@@ -259,14 +252,13 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       if (panel.value) { panel.value = null; return; }
       if (screen.value !== 'play') return;
       if (session.unfocus()) return;
-      if (peel.value) return session.setPeel(0);
       if (session.clearHint()) return;
       panel.value = 'pause';
       return;
     }
-    if (k === 'm') return session.mute();
+    if (k === 'm') return e.repeat ? undefined : session.mute();
     if (!playing()) return;
-    if (k === 'n') return session.again();
+    if (k === 'n') return e.repeat ? undefined : session.again();
     if (result.value) return;
     // Let a focused button or slider keep its own keys.
     const control = el.closest?.('button, input, [role=slider]');
@@ -286,9 +278,8 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     switch (k) {
       case ' ': case 'Enter': e.preventDefault(); if (target >= 0) { session.primary(target, false); if (target === cursor) session.tell(cursor); } break;
       case 'f': if (target >= 0) { session.secondary(target); if (target === cursor) session.tell(cursor); } break;
+      case 'z': session.isolate(target); break;
       case 'h': session.askHint(); break;
-      case 'e': session.setPeel(peel.value + 1); break;
-      case 'q': session.setPeel(peel.value - 1); break;
       case 'x': session.setSpread(spread.value ? 0 : 0.7); break;
       case 'c': rig.resetView(); break;
       case 't': tool.value = tool.value === 'open' ? 'mark' : 'open'; break;

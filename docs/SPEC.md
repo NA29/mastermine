@@ -14,7 +14,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 | Needs right-drag, middle-click, mouse wheel | Trackpad first: two-finger swipe orbits, pinch zooms, keys act on the hovered cube |
 | Camera recentres while you aim | Camera only moves when the player asks |
 | Cannot tell which cubes a number refers to | Hover lights up a number's neighbours; click isolates them |
-| Cannot see inside the block | Peel (hide outer layers) and Spread (pull cubes apart) |
+| Cannot see inside the block | Spread (pull the cubes apart), and Z to zoom in on one number |
 | Finished numbers clutter the space | Numbers with nothing left to say fade out |
 | Boards often end in a coin flip | Boards are proven solvable by logic from the first click |
 | Flat look, no feedback | Voxel-lit cubes, spring and rigid-body motion, synthesised sound |
@@ -46,10 +46,11 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 
 ### R3 Reading the board
 - R3.1 Hover a number: its unresolved neighbours light up.
-- R3.2 Click an unsatisfied number: isolate it. Unrelated cubes shrink to specks. Esc or empty click leaves.
-- R3.3 Peel up to all but one layer from the side facing the camera. Spread to about 2x pitch.
-- R3.4 Hints name the numbers that justify the move, in words, and light them up.
-- R3.5 Two numbers at full size never cover each other. The one behind steps back until it is in the clear.
+- R3.2 Click an unsatisfied number: it stands on a plate and its closed cubes light up. The view never moves. Z (or holding it, on touch) isolates it: unrelated cubes shrink to specks. Esc or an empty click leaves. A setting makes a click isolate too.
+- R3.3 Spread pulls the cubes about 2x apart, so every cube can be reached without hiding any.
+- R3.4 Hints name the numbers that justify the move, in words, and put them on a plate. Red only ever means a flag; a hinted mine is a cube in the hint colour with a mine on it.
+- R3.5 Two numbers at full size never cover each other. The one behind fades until it is in the clear.
+- R3.7 A number never changes size, whatever is hovered, hinted or in front of it.
 - R3.6 Whatever a hint or a lesson points at can be seen and clicked from any side.
 
 ### R4 Content

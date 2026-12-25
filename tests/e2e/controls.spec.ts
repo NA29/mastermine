@@ -89,14 +89,20 @@ test('the whole game can be played from the keyboard', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('numbers isolate on click, chord when satisfied, mark when forced', async ({ page }) => {
+test('numbers light up on click, isolate on Z, chord when satisfied, mark when forced', async ({ page }) => {
   await page.mouse.click(720, 450);
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await settle(page);
   const ids = await game(page, (g, s) => g.topo.cells.filter((c: number) => g.state[c] === 1 && g.values[c] > 0 && s.reachable(c)));
   let n = -1, at = null;
   for (const c of ids) if ((at = await aim(page, c))) { n = c; break; }
-  await page.mouse.click(at!.x, at!.y);
+  const eye = () => page.evaluate(() => window.determine.stage.rig.distance as number);
+  const before = await eye();
+  for (let k = 0; k < 3; k++) await page.mouse.click(at!.x, at!.y);
+  await settle(page);
+  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(-1);
+  expect(await eye()).toBeCloseTo(before, 3);
+  await page.keyboard.press('z');
   expect(await page.evaluate(() => window.determine.stage.focus)).toBe(n);
   await page.keyboard.press('Escape');
   expect(await page.evaluate(() => window.determine.stage.focus)).toBe(-1);
@@ -108,24 +114,16 @@ test('numbers isolate on click, chord when satisfied, mark when forced', async (
   }
 });
 
-test('peel and spread reveal the middle and never lose a cube', async ({ page }) => {
-  const middle = 62;
-  expect(await aim(page, middle)).toBeNull();
-  const slider = page.getByRole('slider', { name: 'Peel layers' });
-  const b = (await slider.boundingBox())!;
-  await page.mouse.move(b.x + 20, b.y + 2);
-  await page.mouse.down();
-  await page.mouse.move(b.x + 20, b.y + b.height / 2, { steps: 4 });
-  await page.mouse.up();
-  expect(await app(page, 'peel')).toBe(2);
+test('spread shows cubes that were hidden, and folds back', async ({ page }) => {
+  const seen = () => page.evaluate(() => { const s = window.determine.stage; return s.cells.filter((c: number) => { const p = s.project(c); return s.pick((p.x / innerWidth) * 2 - 1, 1 - (p.y / innerHeight) * 2) === c; }).length; });
+  const before = await seen();
+  await page.getByRole('button', { name: 'Spread' }).click();
   await settle(page);
-  expect(await page.evaluate(() => window.determine.stage.reachable(62))).toBe(true);
-  await page.keyboard.press('q'); await page.keyboard.press('q');
-  expect(await app(page, 'peel')).toBe(0);
-  await page.keyboard.press('x');
-  expect(await app(page, 'spread')).toBeGreaterThan(0);
+  expect(await seen()).toBeGreaterThan(before * 1.2);
   await page.keyboard.press('x');
   expect(await app(page, 'spread')).toBe(0);
+  await settle(page);
+  expect(await seen()).toBe(before);
 });
 
 test('opening is answered within a frame or two', async ({ page }) => {

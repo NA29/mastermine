@@ -42,7 +42,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     rim: '#ffffff', rimPower: 0.08, fog: 0.2,
     flag: '#e01b24', flagInk: '#ffffff', glow: '#ffffff', safe: '#ffd60a', danger: '#e01b24',
     mine: '#17191b', face: '#ffd60a', smoke: '#2a2e31',
-    numbers: ['#0a1ff0', '#067a12', '#e30613', '#05086e', '#7d0a0a', '#00707a', '#111111', '#5c6166', '#111111'], halo: '#ffffff',
+    numbers: ['#1a35c8', '#17702c', '#c4151f', '#23216e', '#6f1a1a', '#0b636c', '#15171a', '#53595e', '#15171a'], halo: '#ffffff',
   },
   night: {
     id: 'night', name: 'Night', dark: true,
@@ -51,16 +51,16 @@ export const THEMES: Record<ThemeId, Theme> = {
     rim: '#ffffff', rimPower: 0.1, fog: 0.3,
     flag: '#ff3b30', flagInk: '#ffffff', glow: '#ffffff', safe: '#ffd60a', danger: '#ff3b30',
     mine: '#050506', face: '#ffd60a', smoke: '#55595c',
-    numbers: ['#7fb2ff', '#66d977', '#ff7a70', '#a99bff', '#ff9f5a', '#58dbe0', '#ffffff', '#c0c5c9', '#ffffff'], halo: '#0b0c0d',
+    numbers: ['#8fb8ff', '#7fd58c', '#ff8a80', '#b7abff', '#f2a56b', '#74d6da', '#ffffff', '#b5babe', '#ffffff'], halo: '#0b0c0d',
   },
   hazard: {
     id: 'hazard', name: 'Hazard', dark: false,
     room: ['#ffd21f', '#f9c400', '#e3ab00'], joint: '#a87700', jointAlpha: 0.4, surface: 2,
     cube: '#3a3d40', cubeShade: '#060708', sun: '#fffdf2', sunPower: 0.95, ambient: 0.42,
     rim: '#ffe98a', rimPower: 0.22, fog: 0.08,
-    flag: '#e01b24', flagInk: '#ffffff', glow: '#ffffff', safe: '#39e06f', danger: '#ff3322',
+    flag: '#e01b24', flagInk: '#ffffff', glow: '#ffffff', safe: '#3fc6ff', danger: '#ff3322',
     mine: '#111213', face: '#ffffff', smoke: '#1b1c1d',
-    numbers: ['#0a33d6', '#04661a', '#c4000f', '#3b0f93', '#7a1e00', '#005b66', '#111111', '#4a4d50', '#111111'], halo: '#fffbe8',
+    numbers: ['#8fc0ff', '#7fe08e', '#ff8f85', '#c2b6ff', '#ffb27a', '#74dde2', '#ffffff', '#c3c8cb', '#ffffff'], halo: '#08090a',
   },
   felt: {
     id: 'felt', name: 'Felt', dark: false,
@@ -69,6 +69,6 @@ export const THEMES: Record<ThemeId, Theme> = {
     rim: '#ffffff', rimPower: 0.05, fog: 0.16,
     flag: '#d3131f', flagInk: '#ffffff', glow: '#fff3a8', safe: '#ffcf1a', danger: '#d3131f',
     mine: '#121414', face: '#ffcf1a', smoke: '#22302a',
-    numbers: ['#1238c9', '#08702b', '#d3131f', '#2a1470', '#7b1010', '#026a76', '#111111', '#555b58', '#111111'], halo: '#ffffff',
+    numbers: ['#1a35c8', '#17702c', '#c4151f', '#23216e', '#6f1a1a', '#0b636c', '#15171a', '#53595e', '#15171a'], halo: '#ffffff',
   },
 };

@@ -111,7 +111,7 @@ describe('rules', () => {
     for (const c of g.topo.cells) if (g.canMarkAll(c)) { for (const e of g.markAll(c)) if (e.t === 'flag') expect(g.mines[e.i]).toBe(1); }
   });
   it('clamps silly mine counts and still protects the first cube', () => {
-    const { g, f } = start(spec({ dims: [2, 2, 2], mines: 99 }));
+    const { g, f } = start(spec({ dims: [2, 2, 2], mines: 99, noGuess: false }));
     expect(g.spec.mines).toBe(maxMines(g.topo));
     expect(g.mines[f]).toBe(0);
     expect(new Game(spec({ mines: 0 })).spec.mines).toBe(1);

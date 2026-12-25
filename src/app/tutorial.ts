@@ -10,7 +10,7 @@ export interface Lesson {
   /** Only the number being pointed at will do. */
   strict?: boolean;
   goal?: (g: Game) => Goal | null;
-  done: (g: Game, focus: number, orbited: boolean) => boolean;
+  done: (g: Game, asked: number, orbited: boolean) => boolean;
 }
 
 export const TUTORIAL_START = 63;
@@ -39,26 +39,26 @@ const lessons: Lesson[] = [
   {
     title: 'Read a number',
     strict: true,
-    text: (p) => `A number counts the mines touching it, corners included. ${click(p)} the big one to see only the cubes it touches.`,
+    text: (p) => `A number counts the mines touching it, corners included. ${click(p)} the highlighted one to light up the cubes it touches.`,
     goal: (g) => ({ cells: [], because: settled(g).slice(0, 1), tone: 'plain' }),
-    done: (g, focus) => (focus >= 0 && focus === settled(g)[0]) || g.topo.cells.some((c) => g.state[c] === FLAGGED),
+    done: (g, asked) => (asked >= 0 && asked === settled(g)[0]) || g.topo.cells.some((c) => g.state[c] === FLAGGED),
   },
   {
     title: 'Flag the mine',
-    text: (p) => `As many closed cubes are left as the number says, so the red one has to be a mine. ${
+    text: (p) => `As many closed cubes are left as the number says, so this one has to be a mine. ${
       p === 'touch' ? 'Press and hold it' : p === 'trackpad' ? 'Click it with two fingers, or point at it and press F,' : 'Right-click it, or point at it and press F,'} to flag it.`,
     goal: (g) => { const n = settled(g)[0]; return n === undefined ? null : { cells: g.hiddenAround(n), because: [n], tone: 'danger' }; },
     done: (g) => g.topo.cells.some((c) => g.state[c] === FLAGGED),
   },
   {
     title: 'Open the rest',
-    text: (p) => `The big number has its flag, so everything else around it is safe. ${click(p)} the number to open it all.`,
+    text: (p) => `The highlighted number has its flag, so everything else around it is safe. ${click(p)} the number to open it all.`,
     goal: (g) => { const n = chords(g)[0]; ready = n ?? -1; return n === undefined ? null : { cells: g.hiddenAround(n), because: [n], tone: 'safe' }; },
     done: (g) => ready < 0 || !g.canChord(ready),
   },
   {
     title: 'Finish the block',
-    text: (p) => `Open every cube that is not a mine. Peel hides outer layers, Spread pulls the cubes apart, and Hint${p === 'touch' ? '' : ' (H)'} explains the next move.`,
+    text: (p) => `Open every cube that is not a mine. Spread pulls the cubes apart to show the middle, and Hint${p === 'touch' ? '' : ' (H)'} explains the next move.`,
     done: () => false,
   },
 ];

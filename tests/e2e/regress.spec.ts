@@ -60,18 +60,6 @@ test('a press that began on the old board does nothing to the new one', async ({
   await expect.poll(() => app(page, 'status')).toBe('playing');
 });
 
-test('a cube that was peeled away cannot be flagged from the keyboard', async ({ page }) => {
-  await visit(page); await dive(page);
-  await page.mouse.move(5, 895);
-  await page.keyboard.press('ArrowRight');
-  for (let k = 0; k < 4; k++) await page.keyboard.press('e');
-  const cursor = await page.evaluate(() => window.determine.stage.hovered);
-  await page.keyboard.press('f');
-  const flagged = await game<number>(page, (g) => g.state.indexOf(2));
-  if (flagged >= 0) expect(await page.evaluate((c) => window.determine.stage.reachable(c), flagged)).toBe(true);
-  else expect(cursor).toBe(-1);
-});
-
 test('two quick defuses leave the right numbers on screen', async ({ page }) => {
   await visit(page); await dive(page, 'Easy', 'Defuse'); await openFirst(page);
   const wrong = await page.evaluate(async () => {
@@ -280,7 +268,7 @@ test('no visible pixel of a number ever opens a cube', async ({ page }) => {
       // The blue of a 1 appears nowhere else on the board.
       for (let y = 70; y < innerHeight - 170; y++) for (let x = 0; x < innerWidth - 72; x++) {
         const o = (y * innerWidth + x) * 4;
-        if (Math.abs(px[o]! - 10) + Math.abs(px[o + 1]! - 31) + Math.abs(px[o + 2]! - 240) > 50) continue;
+        if (Math.abs(px[o]! - 26) + Math.abs(px[o + 1]! - 53) + Math.abs(px[o + 2]! - 200) > 40) continue;
         seen++;
         const hit = stage.pick(((x + 0.5) / innerWidth) * 2 - 1, 1 - ((y + 0.5) / innerHeight) * 2);
         if (hit >= 0 && session.game.state[hit] !== 1) bad.push([x, y, hit]);
@@ -293,14 +281,12 @@ test('no visible pixel of a number ever opens a cube', async ({ page }) => {
   expect(looked).toBeGreaterThan(100);
 });
 
-test('the lesson cannot be lost: peeled layers come back, and only the big number counts', async ({ page }) => {
+test('in the lesson only the highlighted number counts', async ({ page }) => {
   await visit(page);
   await page.getByRole('button', { name: /Learn to play/ }).click();
   await settle(page);
-  await page.keyboard.press('e'); await page.keyboard.press('e');
   await page.mouse.move(720, 400); await page.mouse.down(); await page.mouse.move(980, 430, { steps: 6 }); await page.mouse.up();
   await expect(page.getByRole('heading', { name: 'Open a cube' })).toBeVisible();
-  expect(await app(page, 'peel')).toBe(0);
   await settle(page);
   const start = (await find(page, 63))!;
   await page.mouse.click(start.x, start.y);
@@ -308,17 +294,8 @@ test('the lesson cannot be lost: peeled layers come back, and only the big numbe
   await settle(page);
   const other = await game<number>(page, (g, s) => g.topo.cells.find((c: number) => g.state[c] === 1 && g.values[c] && !s.hintBecause.has(c)));
   await page.evaluate((c) => window.determine.session.primary(c), other);
-  await expect(page.getByText('Click the big number.')).toBeVisible();
+  await expect(page.getByText('Click the highlighted number.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Read a number' })).toBeVisible();
-});
-
-test('a hint leaves when its cubes are peeled away', async ({ page }) => {
-  await visit(page); await dive(page); await openFirst(page);
-  await page.keyboard.press('h');
-  await expect(page.getByRole('button', { name: 'Dismiss hint' })).toBeVisible();
-  for (let k = 0; k < 4; k++) await page.keyboard.press('e');
-  const stale = await page.evaluate(() => { const { stage, app } = window.determine, h = app.hint.value; return h ? [...h.cells, ...h.because].some((c: number) => stage.isPeeled(c)) : false; });
-  expect(stale).toBe(false);
 });
 
 test('opening a cube the hint calls a mine flags it instead', async ({ page }) => {
@@ -336,4 +313,90 @@ test('opening a cube the hint calls a mine flags it instead', async ({ page }) =
   expect(cell).toBeGreaterThanOrEqual(0);
   expect(await app(page, 'status')).toBe('playing');
   expect(await game(page, `(g) => g.state[${cell}]` as never)).toBe(2);
+});
+
+const undo = (page: P) => page.getByRole('button', { name: 'Undo' });
+const slot = (page: P, key = 'run') => page.evaluate((k) => JSON.parse(localStorage.getItem('determine.' + k) ?? 'null'), key);
+
+test('a double-click on the face, a held N and other messages all leave Undo in place', async ({ page }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  const before = await state(page);
+  await page.getByRole('button', { name: 'New board' }).dblclick();
+  await page.keyboard.down('n'); for (let k = 0; k < 4; k++) await page.keyboard.down('n'); await page.keyboard.up('n');
+  await page.keyboard.press('h');
+  await expect(page.getByText('Any cube is safe to start with.')).toBeVisible();
+  await settle(page);
+  await page.mouse.click(720, 450);
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  await undo(page).click();
+  expect(await state(page)).toBe(before);
+  // And it is safe at once, not only after the next move.
+  expect(JSON.stringify((await slot(page)).game)).toBe(before);
+});
+
+test('starting something else from the title does not lose the game under Continue', async ({ page }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  const before = await state(page);
+  await page.reload();
+  await page.evaluate(() => window.determine.session.mission(1));
+  await undo(page).click();
+  expect(await state(page)).toBe(before);
+});
+
+for (const [name, key, value] of [
+  ['mission 0', 'run', { run: { kind: 'mission', id: 0 }, seconds: 3, game: { spec: {}, state: '', mines: [] } }],
+  ['mission 99', 'run', { run: { kind: 'mission', id: 99 }, seconds: 3, game: { spec: {}, state: '', mines: [] } }],
+  ['a theme called toString', 'settings', { theme: 'toString', volume: 900 }],
+  ['a last block without sizes', 'last', { level: 'custom', shape: 'block', dims: 7, mines: 'x' }],
+  ['a level called toString', 'last', { level: 'toString', shape: 'block', dims: [5, 5, 5], mines: 3 }],
+] as const) test(`${name} in storage does not blank the page`, async ({ page }) => {
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); localStorage.setItem('determine.' + k, v!); } }, [key, JSON.stringify(value)]);
+  await page.goto('/?test');
+  await page.getByRole('button', { name: /New game/ }).click();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+});
+
+test('no custom block needs a guess: mines give way, and a block that cannot work is not offered', async ({ page }) => {
+  await visit(page);
+  await page.evaluate(() => window.determine.session.free('custom', 'wave', 'classic', { dims: [4, 4, 12], mines: 19 }));
+  await page.evaluate(() => { const s = window.determine.session; s.primary(s.game.topo.cells[40]); });
+  await expect(page.getByText(/^Took out \d+ mines, so you never have to guess/)).toBeVisible();
+  expect(await game(page, (g) => g.proven)).toBe(true);
+  expect(await game<boolean>(page, (g) => g.spec.mines === g.mines.reduce((a: number, b: number) => a + b, 0))).toBe(true);
+  await page.evaluate(() => { localStorage.setItem('determine.last', JSON.stringify({ level: 'custom', shape: 'diamond', mode: 'classic', dims: [4, 4, 4], mines: 1 })); window.determine.app.panel.value = 'new'; });
+  await expect(page.getByText('Too small to solve. Make it bigger.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled();
+});
+
+test('closing an old tab does not undo what a newer one saved', async ({ page, context }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  const newer = await context.newPage();
+  await newer.goto('/?test');
+  await newer.getByRole('button', { name: /Continue/ }).click();
+  await newer.evaluate(() => { const s = window.determine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c])); });
+  const kept = await state(newer);
+  await page.evaluate(() => dispatchEvent(new Event('pagehide')));
+  expect(JSON.stringify((await slot(page)).game)).toBe(kept);
+});
+
+test('a loss can still be taken back after a reload, until the player moves on', async ({ page }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  const before = await state(page);
+  await page.mouse.click((await aMine(page)).at.x, (await aMine(page)).at.y);
+  await expect.poll(() => app(page, 'status')).toBe('lost');
+  await page.reload();
+  await page.getByRole('button', { name: /Continue/ }).click();
+  expect(await state(page)).toBe(before);
+  await page.evaluate(() => { const s = window.determine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c])); });
+  await page.getByRole('button', { name: 'Show the mines' }).click();
+  expect(await slot(page)).toBeNull();
+});
+
+test('numbers keep their size whatever is pointed at, hinted or in front of them', async ({ page }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  const sizes = () => page.evaluate(() => { const s = window.determine.stage; return [...new Set([...s.snT].filter((x: number) => x > 0))]; });
+  expect(await sizes()).toEqual([1]);
+  for (const [x, y] of [[700, 430], [740, 470], [720, 450]] as const) { await page.mouse.move(x, y); await page.waitForTimeout(60); expect(await sizes()).toEqual([1]); }
+  await page.keyboard.press('h');
+  expect(await sizes()).toEqual([1]);
 });

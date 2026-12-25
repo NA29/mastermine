@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Game, type BoardSpec } from '../../src/core/game';
-import { generate } from '../../src/core/generator';
+import { fairCap, generate } from '../../src/core/generator';
 import { LEVELS, MISSIONS, ZONES, daily, dayKey, levelSpec } from '../../src/core/levels';
-import { SHAPES, topology } from '../../src/core/topology';
+import { SHAPES, topology, type Dims } from '../../src/core/topology';
 import { hint } from '../../src/core/hint';
 import { TUTORIAL, TUTORIAL_START } from '../../src/app/tutorial';
 
-const proven = (spec: BoardSpec, start: number) =>
-  generate(topology(spec.shape, spec.dims), spec, start).proven;
+/** Solvable, and with every mine that was asked for. */
+const proven = (spec: BoardSpec, start: number) => {
+  const l = generate(topology(spec.shape, spec.dims), spec, start);
+  return l.proven && l.mines.length === spec.mines;
+};
 
 describe('content', () => {
   it('there are 20+ missions over every zone, in order', () => {
@@ -26,6 +29,15 @@ describe('content', () => {
       const s = levelSpec(l, shape, 'classic', 11, true);
       const topo = topology(shape, s.dims);
       expect(proven(s, topo.cells[17]!), l).toBe(true);
+    }
+  });
+});
+
+describe('custom blocks', () => {
+  it.each(SHAPES)('%s never needs a guess, however thin or crowded', (shape) => {
+    for (const d of [[4, 4, 5], [4, 12, 4], [12, 4, 4], [4, 4, 12], [6, 6, 6], [8, 4, 8]] as Dims[]) {
+      const t = topology(shape, d);
+      for (const mines of [1, fairCap(t, true)]) expect(generate(t, { mines, seed: 3, noGuess: true }, t.cells[7 % t.cells.length]!).proven, `${d} ${mines}`).toBe(true);
     }
   });
 });

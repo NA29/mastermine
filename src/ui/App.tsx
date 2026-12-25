@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
+import { Component, type ComponentChildren } from 'preact';
 import { useComputed } from '@preact/signals';
 import * as a from '../app/session';
 import { TUTORIAL } from '../app/tutorial';
 import { MISSIONS, daily } from '../core/levels';
 import { SHAPE_NAMES } from '../core/topology';
-import { readRaw, type RunKind } from '../app/store';
+import { readRaw, write, type RunKind } from '../app/store';
 import { sound } from '../audio/sound';
 import { Face, Icon, Led, Wordmark, type Mood } from './icons';
 import { radioKeys } from './keys';
@@ -13,13 +13,33 @@ import { Help, Missions, NewGame, Pause, Settings, Stats } from './panels';
 
 const { session } = a;
 
+/**
+ * The last net. If something saved draws the page into a corner, start once without it; the stats stay.
+ * If that does not help either, say so rather than show an empty page.
+ */
+class Net extends Component<{ children: ComponentChildren }, { down: boolean }> {
+  override state = { down: false };
+  override componentDidCatch(e: unknown) {
+    console.error(e);
+    let again = true;
+    try { again = !!sessionStorage.getItem('determine.net'); sessionStorage.setItem('determine.net', '1'); } catch { /* no storage, so nothing saved to blame */ }
+    if (again) return this.setState({ down: true });
+    for (const k of ['run', 'run-daily', 'last', 'settings']) write(k, null);
+    location.reload();
+  }
+  override render() {
+    if (!this.state.down) return this.props.children;
+    return <main class="notice"><Wordmark /><p>Something broke. Your stats are safe.</p><button class="key lead" onClick={() => { try { sessionStorage.removeItem('determine.net'); } catch { /* fine */ } location.reload(); }}>Reload</button></main>;
+  }
+}
+
 export const App = () => (
-  <>
+  <Net>
     {a.screen.value === 'title' ? <Title /> : <Hud />}
     <Sheet />
     <Toast />
     <p class="unseen" role="status" aria-live="polite">{a.spoken.value}</p>
-  </>
+  </Net>
 );
 
 // ------------------------------------------------------------------ title
@@ -99,7 +119,6 @@ function Hud() {
         <SoundKey square />
       </div>
       <div class="bar" aria-hidden="true"><i style={{ transform: `scaleX(${a.progress.value})` }} /></div>
-      {!over && a.peelMax.value > 0 && !(a.lesson.value && a.lesson.value !== TUTORIAL.lessons.at(-1)) && <DepthGauge />}
       <div class="bottom">
         <Note />
         {over ? <Outcome /> : (
@@ -114,35 +133,6 @@ function Hud() {
         )}
       </div>
     </>
-  );
-}
-
-/** Drag down to take layers off. */
-function DepthGauge() {
-  const track = useRef<HTMLDivElement>(null);
-  const max = a.peelMax.value, v = a.peel.value;
-  const from = (e: PointerEvent) => {
-    const r = track.current!.getBoundingClientRect();
-    session.setPeel(((e.clientY - r.top) / r.height) * max);
-  };
-  return (
-    <div class="depth slab" data-on={v > 0}>
-      <span class="cap">Peel</span>
-      <div
-        ref={track} class="track" role="slider" tabIndex={0} aria-label="Peel layers" aria-orientation="vertical"
-        aria-valuemin={0} aria-valuemax={max} aria-valuenow={v} aria-valuetext={v ? `${v} layers hidden` : 'All layers shown'}
-        title="Hide outer layers (Q and E, or Shift and scroll)"
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); from(e); }}
-        onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) from(e); }}
-        onKeyDown={(e) => {
-          const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-          if (d) { e.preventDefault(); session.setPeel(v + d); }
-        }}
-      >
-        {Array.from({ length: max + 1 }, (_, k) => <i key={k} style={{ top: `${(k / max) * 100}%` }} />)}
-        <b class="key" style={{ top: `${(v / max) * 100}%` }}>{v || ''}</b>
-      </div>
-    </div>
   );
 }
 
@@ -235,5 +225,11 @@ function Sheet() {
 function Toast() {
   const t = a.toast.value;
   if (a.blind.value) return <div class="toasts" role="status"><p>The graphics were interrupted. One moment.</p></div>;
-  return <div class="toasts" role="status">{t && <p key={t.id}>{t.text}{t.undo && <button onClick={t.undo}>Undo</button>}</p>}</div>;
+  const s = a.shelf.value;
+  return (
+    <div class="toasts" role="status">
+      {s && <p key="shelf">Replaced {describe(s.run)} at {a.formatTime(s.seconds)}.<button onClick={() => session.unshelve()}>Undo</button></p>}
+      {t && <p key={t.id}>{t.text}</p>}
+    </div>
+  );
 }

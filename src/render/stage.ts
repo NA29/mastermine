@@ -17,13 +17,12 @@ import type { Theme } from './themes';
 export const CUBE = 0.92;
 const SPECK = 0.15;
 /** Reach of a digit within its square, and how far one shrinks when another stands in front of it. */
-const DIGIT_W = 0.4, DIGIT_H = 0.56, BEHIND = 0.5;
+const SIZE = 0.72, DIGIT_W = 0.35, DIGIT_H = 0.49, PLATE = 0.37 * SIZE;
 /** What a cell currently looks like. Lags the rules while a cascade plays. */
 const CLOSED = 0, CLEAR = 1, FLAG = 2, MINE = 3, COOL = 4;
 
 export type Tone = 'plain' | 'safe' | 'danger';
 export type Axis = 0 | 1 | 2;
-export interface Peel { axis: Axis; from: 1 | -1; depth: number }
 
 export type Cue =
   | { t: 'open'; value: number; wave: number; i: number }
@@ -68,7 +67,7 @@ export class Stage {
   private sm = new Float32Array(0); private smV = new Float32Array(0); private smT = new Float32Array(0);
   private fl = new Float32Array(0); private flT = new Float32Array(0);
   private gl = new Float32Array(0); private glT = new Float32Array(0);
-  private tone = new Uint8Array(0);
+  private tone = new Int8Array(0);
   private heat = new Float32Array(0);
   private wrong = new Uint8Array(0);
   private flip = new Float32Array(0);
@@ -93,6 +92,7 @@ export class Stage {
   private pitchGoal = 1;
   private hovered = -1;
   private focused = -1;
+  private asked = -1;
   private hintCells = new Set<number>();
   private hintBecause = new Set<number>();
   private hintTone: Tone = 'plain';
@@ -104,7 +104,6 @@ export class Stage {
   private secret = true;
   private readonly defused: number[] = [];
   private pressed = -1;
-  private peel: Peel | null = null;
   private ended: 'won' | 'lost' | null = null;
   private win = 0;
   private flash = 0;
@@ -143,7 +142,7 @@ export class Stage {
       uMine: { value: new Color() }, uFace: { value: this.faceColor },
       uAtlas: { value: numberAtlas(font) }, uGrid: { value: new Vector2(ATLAS_COLS, ATLAS_ROWS) },
       uColors: { value: Array.from({ length: 9 }, () => new Color()) }, uHalo: { value: new Color() }, uMono: { value: 0 },
-      uSize: { value: 0.82 },
+      uSize: { value: SIZE },
       uTop: { value: new Color() }, uWall: { value: new Color() }, uFloor: { value: new Color() },
       uJoint: { value: new Color() }, uJointAlpha: { value: 0.1 }, uRoom: { value: 0 },
       uInvProj: { value: new Matrix4() }, uCamWorld: { value: new Matrix4() },
@@ -185,7 +184,7 @@ export class Stage {
 
   resize(w: number, h: number, pad: Pad) {
     const same = this.size.w === w && this.size.h === h;
-    if (!same) { this.size = { w, h }; this.applySize(); }
+    if (!same) { this.size = { w, h }; this.applySize(); this.digits = w <= 640 ? 1.14 : 1; this.u.uSize!.value = SIZE * this.digits; }
     this.rig.resize(w, h, pad, same);
     this.wake();
   }
@@ -208,7 +207,7 @@ export class Stage {
     this.slot = new Int32Array(size).fill(-1);
     this.grid = new Float32Array(n * 3);
     const f = () => new Float32Array(n);
-    this.shown = new Uint8Array(n); this.value = new Uint8Array(n); this.tone = new Uint8Array(n); this.wrong = new Uint8Array(n);
+    this.shown = new Uint8Array(n); this.value = new Uint8Array(n); this.tone = new Int8Array(n); this.wrong = new Uint8Array(n);
     this.hold = f(); this.seed = f(); this.heat = f(); this.flip = f(); this.rise = f(); this.photo = f(); this.line = [];
     this.sc = f(); this.scV = f(); this.scT = f(); this.sn = f(); this.snV = f(); this.snT = f();
     this.sm = f(); this.smV = f(); this.smT = f(); this.fl = f(); this.flT = f(); this.gl = f(); this.glT = f();
@@ -232,12 +231,11 @@ export class Stage {
     this.pending = [];
     this.blast = null;
     this.pulses = [];
-    this.hovered = this.focused = this.pressed = -1;
+    this.hovered = this.focused = this.pressed = this.asked = -1;
     this.hintCells.clear(); this.hintBecause.clear(); this.hintLens = this.cut = null;
     this.secret = true;
     this.defused.length = 0;
     this.particles.clear();
-    this.peel = null;
     this.bookmark = null;
     this.ended = null;
     this.win = this.flash = 0;
@@ -282,6 +280,7 @@ export class Stage {
     this.numbers.material.depthWrite = false;
     this.soup = new Float32Array(this.n * 8);
     this.soupSlot = new Int32Array(this.n);
+    this.em = new Float32Array(this.n); this.emT = new Float32Array(this.n);
     this.veil = new Float32Array(this.n); this.veilT = new Float32Array(this.n);
     this.box = new Float32Array(this.n * 4);
     this.depths = new Float32Array(this.n);
@@ -301,6 +300,12 @@ export class Stage {
   press(i: number) {
     if (this.pressed === i) return;
     this.pressed = i;
+    this.retarget();
+  }
+  /** Light up what a number touches, without moving anything. */
+  ask(i: number) {
+    if (this.asked === i) return;
+    this.asked = i;
     this.retarget();
   }
   get focus() { return this.focused; }
@@ -382,34 +387,20 @@ export class Stage {
       const a = Math.round(p[0] + ox + x * t), b = Math.round(p[1] + oy + y * t), c = Math.round(p[2] + oz + z * t);
       if (a < 0 || b < 0 || c < 0 || a >= d[0] || b >= d[1] || c >= d[2]) { if (t < 1) continue; break; }
       const i = a + d[0] * (b + d[1] * c);
-      if (i !== cell && g.topo.present[i] && g.state[i] !== OPEN && !this.isPeeled(i)) { hit.push(i); if (firstOnly) break; }
+      if (i !== cell && g.topo.present[i] && g.state[i] !== OPEN) { hit.push(i); if (firstOnly) break; }
     }
     return hit;
   }
-  setPeel(p: Peel | null) { this.peel = p; this.retarget(); }
   setSpread(s: number) {
     this.pitchGoal = 1 + s;
     const d = this.game!.topo.dims;
     this.rig.frame(this.v.set(d[0], d[1], d[2]).multiplyScalar(1 + s * 0.8));
     this.wake();
   }
-  /** The axis that points at the viewer most directly, and which end is nearer. */
-  facingAxis(): { axis: Axis; from: 1 | -1 } {
-    const p = this.v.copy(this.rig.camera.position).sub(this.rig.target).toArray();
-    const abs = p.map(Math.abs);
-    const axis = (abs[0]! >= abs[1]! && abs[0]! >= abs[2]! ? 0 : abs[1]! >= abs[2]! ? 1 : 2) as Axis;
-    return { axis, from: p[axis]! >= 0 ? 1 : -1 };
-  }
-  isPeeled(cell: number) {
-    if (!this.peel?.depth) return false;
-    const { axis, from, depth } = this.peel;
-    const at = coords(cell, this.game!.topo.dims)[axis];
-    return from > 0 ? at >= this.game!.topo.dims[axis] - depth : at < depth;
-  }
   /** Can the player point at this cell right now? */
   reachable(cell: number): boolean {
     const g = this.game;
-    if (!g || this.slot[cell] === undefined || this.slot[cell]! < 0 || this.isPeeled(cell)) return false;
+    if (!g || this.slot[cell] === undefined || this.slot[cell]! < 0) return false;
     if (g.state[cell] === OPEN) return g.values[cell]! > 0 && !this.spent(cell) && (this.focused < 0 || cell === this.focused || this.snT[this.slot[cell]!]! > 0.4);
     if (this.focused >= 0) return this.hintCells.has(cell) || g.topo.neighbors[this.focused]!.includes(cell);
     return !this.hintLens || this.hintLens.has(cell);
@@ -432,7 +423,7 @@ export class Stage {
     const { neighbors } = g.topo;
     const lit = new Set<number>();
     const touching = new Set<number>();
-    const lens = this.focused >= 0 ? this.focused : this.hovered >= 0 && g.state[this.hovered] === OPEN ? this.hovered : -1;
+    const lens = this.focused >= 0 ? this.focused : this.asked >= 0 ? this.asked : this.hovered >= 0 && g.state[this.hovered] === OPEN ? this.hovered : -1;
     if (lens >= 0) for (const n of neighbors[lens]!) if (g.state[n] !== OPEN) lit.add(n);
     if (this.hovered >= 0 && g.state[this.hovered] !== OPEN) for (const n of neighbors[this.hovered]!) touching.add(n);
     const focusNear = this.focused >= 0 ? new Set(neighbors[this.focused]!) : null;
@@ -442,39 +433,38 @@ export class Stage {
     for (let k = 0; k < this.n; k++) {
       const cell = this.cells[k]!;
       const look = this.shown[k]!;
-      const away = this.isPeeled(cell);
       const closed = look === CLOSED || look === FLAG;
 
       let cube = 0;
-      if (closed && !away) {
+      if (closed) {
         cube = 1;
         if (this.ended === 'lost' && !this.secret) cube = look === FLAG ? 0.96 : SPECK * 1.3;
         else if (this.cut?.has(cell)) cube = SPECK;
         else if (focusNear) cube = focusNear.has(cell) || this.hintCells.has(cell) ? 1 : SPECK * 0.55;
         else if (this.hintLens && !this.hintLens.has(cell)) cube = SPECK;
-        else if (this.pressed === cell) cube = 0.88;
-        else if (this.hovered === cell && !this.ended) cube = 1.05;
+        else if (this.pressed === cell) cube = 0.9;
       }
       this.scT[k] = cube;
 
       let num = 0;
-      if (look === CLEAR && this.value[k] && !away) {
-        num = this.ended === 'won' ? 0 : this.ended === 'lost' && !this.secret ? 0.5 : this.spent(cell) ? 0 : this.hintBecause.size ? 0.62 : 1;
-        if (focusNear) num = cell === this.focused ? 1.3 : num && compare.has(cell) ? 0.56 : 0;
-        else if (this.hovered === cell || touching.has(cell)) num *= 1.28;
-        if (this.hintBecause.has(cell)) num = 1.5;
+      if (look === CLEAR && this.value[k]) {
+        num = this.ended === 'won' ? 0 : this.ended === 'lost' && !this.secret ? 0.5 : this.spent(cell) ? 0 : 1;
+        if (focusNear) num = cell === this.focused || (num && compare.has(cell)) ? 1 : 0;
+        if (this.hintBecause.has(cell)) num = 1;
       }
+      // Numbers never change size while they are read. What stands out does so by contrast.
       this.snT[k] = num;
-      this.smT[k] = !away && (look === MINE || look === COOL) ? 1 : 0;
+      this.emT[k] = cell === this.focused || cell === this.asked || this.hintBecause.has(cell) ? 1 : cell === this.hovered || touching.has(cell) ? 0.5 : 0;
+      this.smT[k] = look === MINE || look === COOL ? 1 : 0;
 
       this.flT[k] = look === FLAG ? 1 : 0;
       this.tone[k] = 0;
       let glow = 0;
       if (closed) {
         if (this.wrong[k]) { glow = 0.9; this.tone[k] = 2; }
-        else if (this.hintCells.has(cell)) { glow = 1; this.tone[k] = this.hintTone === 'safe' ? 1 : this.hintTone === 'danger' ? 2 : 0; }
+        else if (this.hintCells.has(cell)) { glow = 1; this.tone[k] = this.hintTone === 'safe' ? 1 : this.hintTone === 'danger' ? -1 : 0; }
         else if (this.hovered === cell) glow = 0.75;
-        else if (lit.has(cell)) glow = this.focused >= 0 ? 0.12 : 0.85;
+        else if (lit.has(cell)) glow = this.focused >= 0 ? 0.12 : 0.7;
       }
       this.glT[k] = this.ended === 'won' ? 0 : glow;
     }
@@ -488,7 +478,7 @@ export class Stage {
   /** Play what a move did. Safe to call again before the last one has finished. */
   play(move: Move, origin: number) {
     const last = move.reduce((m, e) => (e.t === 'open' ? Math.max(m, e.wave) : m), 0);
-    const gap = this.reducedMotion ? 0 : Math.min(0.055, 0.6 / Math.max(1, last));
+    const gap = this.reducedMotion ? 0 : Math.min(0.04, 0.36 / Math.max(1, last));
     let opened = 0;
     for (const e of move) {
       const wave = e.t === 'open' ? e.wave : 0;
@@ -498,7 +488,7 @@ export class Stage {
       if (e.t !== 'won' && at <= this.time) this.apply(e, origin);
       else this.pending.push({ at, run: () => this.apply(e, origin) });
     }
-    if (opened > 14) { this.pulse(origin, 9); this.rig.shake(Math.min(0.22, opened / 900)); }
+    if (opened > 14) this.pulse(origin, 9);
     this.pending.sort((a, b) => a.at - b.at);
     this.retarget();
   }
@@ -520,9 +510,9 @@ export class Stage {
         this.value[k] = this.game!.values[e.i]!;
         this.hold[k] = 0;
         this.scV[k] = 5;
-        if (!this.reducedMotion && !this.isPeeled(e.i))
+        if (!this.reducedMotion)
           this.particles.burst(p.x, p.y, p.z, this.time, this.cubeColor, e.wave === 0 ? { shards: 10, smoke: 0, power: 4.6 } : { shards: 4, smoke: 0, power: 3.4 });
-        this.nudge(k, e.wave === 0 ? 1.5 : 0.35);
+        this.nudge(k, e.wave === 0 ? 0.8 : 0.2);
         this.onCue({ t: 'open', value: e.value, wave: e.wave, i: e.i });
         break;
       case 'flag':
@@ -652,7 +642,6 @@ export class Stage {
     this.setHint([], [], 'plain');
     this.focused = -1;
     this.bookmark = null;
-    this.peel = null;
     this.setSpread(0);
     this.rig.home(1.05);
     if (!this.reducedMotion) this.rig.drift = 0.16;
@@ -727,13 +716,13 @@ export class Stage {
         // Numbers are drawn on a plane facing the camera. Wherever ink shows, the number is what gets hit.
         const back = this.veilT[k]!;
         if (back > 1) continue;
-        const size = Math.max(this.sn[k]!, 0.3) * (back ? BEHIND : 1), room = back ? 0.02 : 0.09;
+        const size = Math.max(this.sn[k]!, 0.3) * this.digits, room = 0.02, plate = this.em[k]! > 0.5 ? PLATE * this.digits : 0;
         t = -(px * e[8]! + py * e[9]! + pz * e[10]!) / -(d.x * e[8]! + d.y * e[9]! + d.z * e[10]!);
         const hx = d.x * t - px, hy = d.y * t - py, hz = d.z * t - pz;
-        const wide = (this.game.values[cell]! > 9 ? 1.6 : 1) * DIGIT_W * size * 0.5 + room;
-        if (Math.abs(hx * e[0]! + hy * e[1]! + hz * e[2]!) > wide || Math.abs(hx * e[4]! + hy * e[5]! + hz * e[6]!) > DIGIT_H * size * 0.5 + room * 0.6) continue;
-        // Cut corners let ink show past a cube's edge. In a close call the number wins: focusing by mistake costs nothing.
-        t -= 0.2 + LIFT * Math.max(0, Math.min(1, (this.sn[k]! - 1) * 4));
+        const wide = Math.max(plate, (this.game.values[cell]! > 9 ? 1.6 : 1) * DIGIT_W * size * 0.5 + room);
+        if (Math.abs(hx * e[0]! + hy * e[1]! + hz * e[2]!) > wide || Math.abs(hx * e[4]! + hy * e[5]! + hz * e[6]!) > Math.max(plate, DIGIT_H * size * 0.5 + room)) continue;
+        // Cut corners let ink show past a cube's edge. In a close call the number wins: clicking one by mistake costs nothing.
+        t -= 0.2 + LIFT * Math.max(0, this.em[k]! * 2 - 1);
         if (t < ink && this.reachable(cell)) { ink = t; number = cell; }
       } else {
         if (px * px + py * py + pz * pz - along * along > 0.75) continue;
@@ -867,7 +856,7 @@ export class Stage {
       if (x[k]! < 0) { x[k] = 0; v[k] = Math.max(0, v[k]!); }
     };
     const blend = 1 - Math.exp(-18 * dt);
-    const pulse = 0.84 + 0.16 * Math.sin(this.time * 5);
+    const pulse = 0.92 + 0.08 * Math.sin(this.time * 5);
     const crisp = this.reducedMotion;
     for (let k = 0; k < this.n; k++) {
       const waiting = this.hold[k]! > this.time;
@@ -880,6 +869,8 @@ export class Stage {
         spring(this.sm, this.smV, k, this.smT[k]!, 280, 18);
       }
       const hinting = this.tone[k] && this.hintCells.size ? pulse : 1;
+      const de = this.emT[k]! - this.em[k]!;
+      if (Math.abs(de) > 0.004) { this.em[k]! += crisp ? de : de * blend; moving = 1; } else this.em[k] = this.emT[k]!;
       const dg = this.glT[k]! * hinting - this.gl[k]!, df = this.flT[k]! - this.fl[k]!;
       this.gl[k]! += dg * blend; this.fl[k]! += df * blend;
       // A pulsing hint is ambience: it does not hold the renderer at full rate.
@@ -910,6 +901,11 @@ export class Stage {
   private readonly seenFrom = new Matrix4();
   private stale = true;
   /** How far each number has stepped back because a nearer one covers it. */
+  /** How much each number stands out, now and where it is heading. */
+  private em = new Float32Array(0);
+  private emT = new Float32Array(0);
+  /** Digits are a touch larger on phones. */
+  private digits = 1;
   private veil = new Float32Array(0);
   private veilT = new Float32Array(0);
   private veiling = false;
@@ -917,7 +913,7 @@ export class Stage {
 
   /**
    * Numbers blend, so they are drawn far to near. Where two would land on each other the nearer one is kept
-   * whole and the other steps back, so there is always a clean number to read. Skipped while nothing moves.
+   * whole and the other fades, at the same size, so there is always a clean number to read. Skipped while nothing moves.
    */
   private layNumbers(dt: number) {
     const cam = this.rig.camera.matrixWorld, n = this.soupCount, s = this.soup;
@@ -944,7 +940,6 @@ export class Stage {
     for (let k = 0; k < n; k++) {
       const at = this.order[k]!, from = at * 8, to = k * 4, veil = this.veil[this.soupSlot[at]!]!;
       for (let a = 0; a < 4; a++) { p[to + a] = s[from + a]!; l[to + a] = s[from + 4 + a]!; }
-      p[to + 3]! *= 1 - Math.min(1, veil) * (1 - BEHIND);
       l[to + 3] = veil;
     }
     for (const a of [pos, look]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
@@ -959,8 +954,9 @@ export class Stage {
       const far = -(x * c[8]! + y * c[9]! + z * c[10]!);
       if (far <= 0.1) return;
       const u = (x * c[0]! + y * c[1]! + z * c[2]!) / far, v = (x * c[4]! + y * c[5]! + z * c[6]!) / far;
-      const size = Math.max(this.snT[j]!, 0.01) / far;
-      let w = DIGIT_W * size, h = DIGIT_H * size, back = 0;
+      const size = (Math.max(this.snT[j]!, 0.01) * this.digits) / far;
+      const plate = this.emT[j]! > 0.5 ? PLATE * 2 * size : 0, w = Math.max(plate, DIGIT_W * size), h = Math.max(plate, DIGIT_H * size);
+      let back = 0;
       // A little slack either way, so nothing flickers on the edge.
       const limit = this.veilT[j] ? 0.05 : 0.14;
       const covered = (w: number, h: number, most: number) => {
@@ -974,16 +970,15 @@ export class Stage {
       };
       if (!first && covered(w, h, limit)) {
         back = 1;
-        w *= BEHIND; h *= BEHIND;
-        // Even small it would cling to its neighbour like an exponent. Leave it out until it has room.
-        if (covered(w * 1.3, h * 1.3, this.veilT[j]! > 1 ? 0 : 0.03)) back = 2;
+        // Mostly covered, it would only smudge the one in front. Leave it out until it has room.
+        if (covered(w, h, this.veilT[j]! > 1 ? 0.18 : 0.26)) back = 2;
       }
       this.veilT[j] = back;
       if (back > 1) return;
       b[placed] = u; b[placed + 1] = v; b[placed + 2] = w; b[placed + 3] = h;
       placed += 4;
     };
-    const star = (cell: number) => cell === this.focused || cell === this.hovered || this.hintBecause.has(cell);
+    const star = (cell: number) => cell === this.focused || cell === this.asked || cell === this.hovered || this.hintBecause.has(cell);
     for (let k = 0; k < n; k++) if (star(this.cells[this.soupSlot[k]!]!)) place(k, true);
     for (let k = n - 1; k >= 0; k--) { const at = this.order[k]!; if (!star(this.cells[this.soupSlot[at]!]!)) place(at, false); }
   }
@@ -1030,7 +1025,7 @@ export class Stage {
         this.soupSlot[nn] = k;
         const o = nn++ * 8;
         soup[o] = x; soup[o + 1] = y; soup[o + 2] = z; soup[o + 3] = t;
-        soup[o + 4] = this.value[k]!; soup[o + 5] = Math.max(0, Math.min(1, (t - 1) * 4)); soup[o + 6] = this.flip[k]!; soup[o + 7] = 0;
+        soup[o + 4] = this.value[k]!; soup[o + 5] = this.em[k]!; soup[o + 6] = this.flip[k]!; soup[o + 7] = 0;
       }
       const rising = this.rise[k]!;
       const m = rising ? 1 - Math.min(1, rising / 1.2) ** 3 : this.sm[k]!;

@@ -20,7 +20,7 @@ function unsupported() {
 
 async function boot() {
   // The numbers on the board are drawn from this font, so it has to be there first.
-  await Promise.race([document.fonts.load(`800 78px ${FONT}`, '0123456789'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
+  await Promise.race([document.fonts.load(`700 78px ${FONT}`, '0123456789'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
   let stage: Stage;
   try { stage = new Stage(canvas, FONT); } catch { return unsupported(); }
 
@@ -38,7 +38,7 @@ async function boot() {
       const note = document.querySelector(innerWidth <= 640 ? '.note, .outcome' : '.outcome');
       if (note) bottom = innerHeight - note.getBoundingClientRect().top + 4;
     }
-    // The Peel gauge leaves when the game is over, so the block can have its side of the screen back.
+    // A phone on its side keeps the lesson beside the block, until the game is over.
     const over = app.screen.value === 'play' && (app.status.value === 'won' || app.status.value === 'lost');
     stage.resize(innerWidth, innerHeight, { top, bottom, left: over ? 0 : Math.min(px('--pad-left'), innerWidth * 0.55) });
   };

@@ -122,7 +122,6 @@ export class Sound {
   deny() { this.tone({ hz: 150, to: 120, type: 'triangle', len: 0.11, vol: 0.22, wet: 0 }); }
   focus(on: boolean) { this.tone({ hz: on ? 520 : 390, to: on ? 700 : 300, type: 'triangle', len: 0.09, vol: 0.08, wet: 0.2 }); }
   tick() { this.hiss({ hz: 2600, q: 2, len: 0.018, vol: 0.26, wet: 0 }); this.tone({ hz: 260, to: 150, len: 0.03, vol: 0.12, wet: 0 }); }
-  layer(n: number) { this.tone({ hz: note(9 - n, 196), type: 'triangle', len: 0.08, vol: 0.12, wet: 0.1 }); this.hiss({ hz: 1800, q: 2, len: 0.015, vol: 0.2, wet: 0 }); }
   ping() {
     this.tone({ hz: 784, type: 'triangle', len: 0.14, vol: 0.13, wet: 0.4 });
     this.tone({ hz: 1174.7, type: 'triangle', at: 0.09, len: 0.3, vol: 0.13, wet: 0.5 });

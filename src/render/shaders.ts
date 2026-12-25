@@ -41,7 +41,7 @@ const ROTATE = /* glsl */ `
 export const cubeVert = /* glsl */ `
   in vec4 iPos;   // xyz, scale
   in vec4 iRot;
-  in vec4 iLook;  // flag, glow, tone (1 safe, 2 danger), random
+  in vec4 iLook;  // flag, glow, tone (-1 a hint says mine, 1 safe, 2 wrong, 3 cool), random
   out vec3 vN, vLocal, vWorld;
   out vec4 vLook;
   out float vDist;
@@ -71,6 +71,11 @@ export const cubeFrag = /* glsl */ `
   uniform vec4 uPulse[3]; // centre, radius
   uniform float uPulseFade[3];
   ${LATTICE}${FOG}
+
+  vec2 faceUv(vec3 p) {
+    vec3 a = abs(p);
+    return a.x > a.y && a.x > a.z ? vec2(-sign(p.x) * p.z, p.y) : a.z > a.y ? vec2(sign(p.z) * p.x, p.y) : vec2(p.x, -sign(p.y) * p.z);
+  }
 
   // A pennant on a staff, drawn on every face so a flag reads from any side.
   float pennant(vec2 p) {
@@ -109,9 +114,7 @@ export const cubeFrag = /* glsl */ `
       base = mix(base, paint, flagAmt);
       shade = mix(shade, paint * 0.35, flagAmt);
       vec3 a = abs(vLocal);
-      vec2 uv = a.x > a.y && a.x > a.z ? vec2(-sign(vLocal.x) * vLocal.z, vLocal.y)
-              : a.z > a.y ? vec2(sign(vLocal.z) * vLocal.x, vLocal.y)
-              : vec2(vLocal.x, -sign(vLocal.y) * vLocal.z);
+      vec2 uv = faceUv(vLocal);
       // A wrong flag is crossed out once the mines are shown.
       vec2 x = abs(uv / 0.9);
       float front = vLocal.z > 0.0 && a.z >= max(a.x, a.y) ? 1.0 : 0.0;
@@ -132,12 +135,21 @@ export const cubeFrag = /* glsl */ `
     col += uRim * fres * uRimPower * mix(0.35, 1.0, ao);
 
     // Highlights.
-    vec3 tone = tone0 > 1.5 ? uDanger : tone0 > 0.5 ? uSafe : uGlow;
+    float warn = step(tone0, -0.5);
+    vec3 tone = tone0 > 1.5 ? uDanger : abs(tone0) > 0.5 ? uSafe : uGlow;
+    // Red belongs to flags. A hinted mine is a warning sign: the hint colour with a mine on it.
+    if (warn > 0.5) {
+      vec2 m = faceUv(vLocal);
+      float r = length(m), spoke = min(min(abs(m.x), abs(m.y)), min(abs(m.x - m.y), abs(m.x + m.y)) * 0.707);
+      float mine = min(r - 0.17, max(spoke - 0.024, r - 0.27));
+      mine = max(mine, 0.045 - length(m - vec2(-0.06, 0.06)));
+      tone = mix(uMine, tone, smoothstep(-0.5, 0.5, mine / max(fwidth(mine), 1e-4)));
+    }
     float edge = smoothstep(0.3, 0.5, max(max(min(abs(vLocal.x), abs(vLocal.y)), min(abs(vLocal.y), abs(vLocal.z))), min(abs(vLocal.x), abs(vLocal.z))));
     float g = vLook.y;
     // Hint cubes are filled; a wrong flag keeps its cross readable and only glows at the rim.
-    float solid = tone0 < 0.5 ? 0.2 : flagAmt > 0.5 ? 0.12 : 0.86;
-    col = mix(col, tone * mix(1.0, 0.72 + 0.4 * wrap * sh, step(0.5, tone0)), clamp(g * (solid + edge * 0.75), 0.0, 0.92));
+    float solid = warn > 0.5 ? 0.92 : tone0 < 0.5 ? 0.2 : flagAmt > 0.5 ? 0.12 : 0.86;
+    col = mix(col, tone * mix(1.0, 0.72 + 0.4 * wrap * sh, step(0.5, abs(tone0))), clamp(g * (solid + edge * 0.75), 0.0, 0.92));
 
     for (int i = 0; i < 3; i++) {
       float d = abs(distance(vWorld, uPulse[i].xyz) - uPulse[i].w);
@@ -153,7 +165,7 @@ export const LIFT = 1.3;
 export const numberVert = /* glsl */ `
   #define LIFT ${LIFT.toFixed(2)}
   in vec4 iPos;   // xyz, scale
-  in vec4 iLook;  // value, emphasis, flip, how far it has stepped back
+  in vec4 iLook;  // value, emphasis (0.5 noticed, 1 in question), flip, how far it has stepped back
   uniform float uSize;
   out vec2 vUv;
   out float vDist;
@@ -172,7 +184,7 @@ export const numberVert = /* glsl */ `
     vDist = -mv.z;
     gl_Position = projectionMatrix * mv;
     // The number being talked about stands in front of its neighbours, without changing size.
-    vec4 nearer = projectionMatrix * vec4(mv.xy, mv.z + iLook.y * LIFT, 1.0);
+    vec4 nearer = projectionMatrix * vec4(mv.xy, mv.z + max(0.0, iLook.y * 2.0 - 1.0) * LIFT, 1.0);
     gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   }
 `;
@@ -189,6 +201,7 @@ export const numberFrag = /* glsl */ `
   uniform vec3 uColors[9];
   uniform vec3 uHalo;
   uniform float uMono;
+  uniform vec3 uSafe;
   ${FOG}
   void main() {
     float n = floor(vValue + 0.5);
@@ -197,13 +210,21 @@ export const numberFrag = /* glsl */ `
     float d = texture(uAtlas, uv).r;
     float w = clamp(fwidth(d) * 0.75, 0.004, 0.2);
     float ink = smoothstep(0.75 - w, 0.75 + w, d);
-    float halo = smoothstep(0.53 - w, 0.53 + w, d);
+    // A soft edge instead of an outline: enough to lift the digit off whatever is behind it.
+    float halo = max(ink, smoothstep(0.28, 0.74, d) * mix(0.66, 0.95, min(1.0, vEmph * 2.0)));
+    // The number in question sits on a plate, in the colour hints have.
+    float asked = clamp(vEmph * 2.0 - 1.0, 0.0, 1.0);
+    vec2 b = abs(vUv - 0.5) - 0.3;
+    float edge = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.07;
+    float plate = (1.0 - smoothstep(-fwidth(edge), fwidth(edge), edge)) * asked;
+    halo = max(halo, plate);
     if (halo < 0.03) discard;
     int k = int(clamp(n - 1.0, 0.0, 8.0));
-    vec3 color = uMono > 0.5 ? uColors[6] : uColors[k];
+    vec3 color = mix(uMono > 0.5 ? uColors[6] : uColors[k], vec3(0.012), asked);
+    vec3 back = mix(uHalo, uSafe, asked);
     float f = min(0.55, fogAt(vDist) * 1.7) * (1.0 - vEmph * 0.8);
-    vec3 col = mix(mix(uHalo, uFogColor, f), mix(color, uFogColor, f * 0.75), ink);
-    pc_fragColor = vec4(col, halo * (1.0 - 0.3 * min(vVeil, 1.0)) * (1.0 - clamp(vVeil - 1.0, 0.0, 1.0)));
+    vec3 col = mix(mix(back, uFogColor, f), mix(color, uFogColor, f * 0.75), ink);
+    pc_fragColor = vec4(col, halo * (1.0 - 0.68 * min(vVeil, 1.0)) * (1.0 - clamp(vVeil - 1.0, 0.0, 1.0)));
     #include <colorspace_fragment>
   }
 `;
