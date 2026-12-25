@@ -99,7 +99,7 @@ function Hud() {
         <SoundKey square />
       </div>
       <div class="bar" aria-hidden="true"><i style={{ transform: `scaleX(${a.progress.value})` }} /></div>
-      {!over && a.peelMax.value > 0 && !a.lesson.value?.goal && <DepthGauge />}
+      {!over && a.peelMax.value > 0 && !(a.lesson.value && a.lesson.value !== TUTORIAL.lessons.at(-1)) && <DepthGauge />}
       <div class="bottom">
         <Note />
         {over ? <Outcome /> : (

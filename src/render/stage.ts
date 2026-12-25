@@ -11,7 +11,7 @@ import { Blast } from './blast';
 import { ATLAS_COLS, ATLAS_ROWS, numberAtlas } from './glyphs';
 import { Particles } from './particles';
 import { Rig, type Pad } from './rig';
-import { cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, roomFrag, roomVert } from './shaders';
+import { LIFT, cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, roomFrag, roomVert } from './shaders';
 import type { Theme } from './themes';
 
 export const CUBE = 0.92;
@@ -411,7 +411,7 @@ export class Stage {
     const g = this.game;
     if (!g || this.slot[cell] === undefined || this.slot[cell]! < 0 || this.isPeeled(cell)) return false;
     if (g.state[cell] === OPEN) return g.values[cell]! > 0 && !this.spent(cell) && (this.focused < 0 || cell === this.focused || this.snT[this.slot[cell]!]! > 0.4);
-    if (this.focused >= 0) return g.topo.neighbors[this.focused]!.includes(cell);
+    if (this.focused >= 0) return this.hintCells.has(cell) || g.topo.neighbors[this.focused]!.includes(cell);
     return !this.hintLens || this.hintLens.has(cell);
   }
 
@@ -450,7 +450,7 @@ export class Stage {
         cube = 1;
         if (this.ended === 'lost' && !this.secret) cube = look === FLAG ? 0.96 : SPECK * 1.3;
         else if (this.cut?.has(cell)) cube = SPECK;
-        else if (focusNear) cube = focusNear.has(cell) ? 1 : SPECK * 0.55;
+        else if (focusNear) cube = focusNear.has(cell) || this.hintCells.has(cell) ? 1 : SPECK * 0.55;
         else if (this.hintLens && !this.hintLens.has(cell)) cube = SPECK;
         else if (this.pressed === cell) cube = 0.88;
         else if (this.hovered === cell && !this.ended) cube = 1.05;
@@ -637,7 +637,7 @@ export class Stage {
     // Step in closer when only a few turned up.
     const close = Math.min(1.05, Math.max(0.5, (Math.hypot(Math.min(cols, who.length), rows) * gap * 0.92) / Math.hypot(nx, ny, nz)));
     const stagger = Math.min(0.03, 0.7 / who.length), pause = this.reducedMotion ? 0 : 0.8;
-    this.after(pause + stagger * who.length + 0.3, () => this.rig.home(close));
+    this.after(pause + stagger * who.length + 0.3, () => this.rig.home(this.size.w < this.size.h ? close * 1.12 : close));
     who.forEach((k, i) => {
       const row = Math.floor(i / cols), inRow = Math.min(cols, who.length - row * cols);
       this.line[k] = { u: ((i % cols) - (inRow - 1) / 2) * gap, v: ((rows - 1) / 2 - row) * gap * 1.16, gap: Math.min(1.04, gap * 0.9) };
@@ -713,26 +713,43 @@ export class Stage {
     const d = this.v.set(nx, ny, 0.5).unproject(cam).sub(o).normalize();
     // Close the seams between cubes so a click on the gap cannot fall through to one behind.
     const half = Math.min(this.pitch * 0.5, CUBE * 0.5 + 0.09);
-    let best = -1, near = Infinity;
+    const e = cam.matrixWorld.elements;
+    let best = -1, near = Infinity, number = -1, ink = Infinity, solid = Infinity;
     for (let k = 0; k < this.n; k++) {
       const cell = this.cells[k]!;
       const open = this.game.state[cell] === OPEN;
       if (open && !this.value[k] && !this.game.values[cell]) continue;
       const px = this.grid[k * 3]! * this.pitch - o.x, py = this.grid[k * 3 + 1]! * this.pitch - o.y, pz = this.grid[k * 3 + 2]! * this.pitch - o.z;
       const along = px * d.x + py * d.y + pz * d.z;
-      if (along <= 0 || along - 1 > near) continue;
-      const miss = px * px + py * py + pz * pz - along * along;
-      // A number that has stepped back is drawn at half size, and is half as easy to hit.
-      if (miss > (open ? (this.veilT[k] ? 0.035 : 0.14) : 0.75)) continue;
+      if (along <= 0 || along - 1 - LIFT > near) continue;
       let t = along;
-      if (!open) {
+      if (open) {
+        // Numbers are drawn on a plane facing the camera. Wherever ink shows, the number is what gets hit.
+        const back = this.veilT[k]!;
+        if (back > 1) continue;
+        const size = Math.max(this.sn[k]!, 0.3) * (back ? BEHIND : 1), room = back ? 0.02 : 0.09;
+        t = -(px * e[8]! + py * e[9]! + pz * e[10]!) / -(d.x * e[8]! + d.y * e[9]! + d.z * e[10]!);
+        const hx = d.x * t - px, hy = d.y * t - py, hz = d.z * t - pz;
+        const wide = (this.game.values[cell]! > 9 ? 1.6 : 1) * DIGIT_W * size * 0.5 + room;
+        if (Math.abs(hx * e[0]! + hy * e[1]! + hz * e[2]!) > wide || Math.abs(hx * e[4]! + hy * e[5]! + hz * e[6]!) > DIGIT_H * size * 0.5 + room * 0.6) continue;
+        // Cut corners let ink show past a cube's edge. In a close call the number wins: focusing by mistake costs nothing.
+        t -= 0.2 + LIFT * Math.max(0, Math.min(1, (this.sn[k]! - 1) * 4));
+        if (t < ink && this.reachable(cell)) { ink = t; number = cell; }
+      } else {
+        if (px * px + py * py + pz * pz - along * along > 0.75) continue;
         const x1 = (px - half) / d.x, x2 = (px + half) / d.x, y1 = (py - half) / d.y, y2 = (py + half) / d.y, z1 = (pz - half) / d.z, z2 = (pz + half) / d.z;
         t = Math.max(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2));
+        // The same cube without the padding that closes the seams.
+        const slim = CUBE / 2 - 0.05, reach = (o: number, d: number) => [(o - slim) / d, (o + slim) / d] as const;
+        const [a1, a2] = reach(px, d.x), [b1, b2] = reach(py, d.y), [c1, c2] = reach(pz, d.z);
+        const enter = Math.max(Math.min(a1, a2), Math.min(b1, b2), Math.min(c1, c2));
+        if (enter < solid && enter <= Math.min(Math.max(a1, a2), Math.max(b1, b2), Math.max(c1, c2)) && !this.cut?.has(cell) && this.reachable(cell)) solid = enter;
         if (t > Math.min(Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2)) || t < 0) continue;
       }
       if (t < near && !this.cut?.has(cell) && this.reachable(cell)) { near = t; best = cell; }
     }
-    return best;
+    // Ink that shows past the edge of a cube is still ink.
+    return number >= 0 && ink < solid ? number : best;
   }
 
   /** Where a cell's centre is on screen, in CSS pixels. */
@@ -927,7 +944,7 @@ export class Stage {
     for (let k = 0; k < n; k++) {
       const at = this.order[k]!, from = at * 8, to = k * 4, veil = this.veil[this.soupSlot[at]!]!;
       for (let a = 0; a < 4; a++) { p[to + a] = s[from + a]!; l[to + a] = s[from + 4 + a]!; }
-      p[to + 3]! *= 1 - veil * (1 - BEHIND);
+      p[to + 3]! *= 1 - Math.min(1, veil) * (1 - BEHIND);
       l[to + 3] = veil;
     }
     for (const a of [pos, look]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
@@ -946,14 +963,23 @@ export class Stage {
       let w = DIGIT_W * size, h = DIGIT_H * size, back = 0;
       // A little slack either way, so nothing flickers on the edge.
       const limit = this.veilT[j] ? 0.05 : 0.14;
-      if (!first) for (let q = 0; q < placed; q += 4) {
-        const dx = 1 - Math.abs(b[q]! - u) / ((b[q + 2]! + w) / 2);
-        if (dx <= 0) continue;
-        const dy = 1 - Math.abs(b[q + 1]! - v) / ((b[q + 3]! + h) / 2);
-        if (dy > 0 && dx * dy > limit) { back = 1; break; }
+      const covered = (w: number, h: number, most: number) => {
+        for (let q = 0; q < placed; q += 4) {
+          const dx = 1 - Math.abs(b[q]! - u) / ((b[q + 2]! + w) / 2);
+          if (dx <= 0) continue;
+          const dy = 1 - Math.abs(b[q + 1]! - v) / ((b[q + 3]! + h) / 2);
+          if (dy > 0 && dx * dy > most) return true;
+        }
+        return false;
+      };
+      if (!first && covered(w, h, limit)) {
+        back = 1;
+        w *= BEHIND; h *= BEHIND;
+        // Even small it would cling to its neighbour like an exponent. Leave it out until it has room.
+        if (covered(w * 1.3, h * 1.3, this.veilT[j]! > 1 ? 0 : 0.03)) back = 2;
       }
       this.veilT[j] = back;
-      if (back) { w *= BEHIND; h *= BEHIND; }
+      if (back > 1) return;
       b[placed] = u; b[placed + 1] = v; b[placed + 2] = w; b[placed + 3] = h;
       placed += 4;
     };

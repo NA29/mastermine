@@ -29,7 +29,7 @@ export function hint(game: Game): Hint {
       return { kind: 'safe', cells: safe, because: d.because, text: `${why(d, game)} ${safe.length > 1 ? `These ${safe.length} cubes are` : 'This cube is'} safe to open.` };
     const mine = d.mines.filter((i) => game.state[i] === HIDDEN);
     if (mine.length)
-      return { kind: 'mine', cells: mine, because: d.because, text: `${why(d, game)} ${mine.length > 1 ? `These ${mine.length} cubes are mines` : 'This cube is a mine'}${sweep ? ': defuse' : ': flag'} ${mine.length > 1 ? 'them' : 'it'}.` };
+      return { kind: 'mine', cells: mine, because: d.because, text: `${why(d, game)} ${mine.length > 1 ? `These ${mine.length} cubes are mines` : 'This cube is a mine'}. ${sweep ? 'Defuse' : 'Flag'} ${mine.length > 1 ? 'them' : 'it'}.` };
   }
   return { kind: 'none', cells: [], because: [], text: 'Nothing can be proven from here. This one is a guess.' };
 }
@@ -41,7 +41,7 @@ function why(d: Deduction, game: Game): string {
       const n = v(d.because[0]!);
       if (!n) return 'An empty space touches no mines.';
       return d.mines.length
-        ? `The ${n} has just enough closed cubes left for its ${plural(n, 'mine')}.`
+        ? n === 1 ? 'Only one closed cube touches this 1.' : `Only ${n} closed cubes touch this ${n}.`
         : `The ${n} already has ${n === 1 ? 'its mine' : `all ${n} of its mines`}.`;
     }
     case 'compare': {

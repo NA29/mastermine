@@ -313,6 +313,8 @@ class Session {
       return this.toggleFocus(i);
     }
     if (viaTool && tool.value === 'mark') return this.secondary(i);
+    // Nobody means to open the cube a hint has just called a mine.
+    if (s === HIDDEN && hint.value?.kind === 'mine' && hint.value.cells.includes(i)) return this.secondary(i);
     if (s === FLAGGED) { sound.deny(); say('Flagged. Remove the flag to open it.'); return; }
     if (!this.game.placed) return void this.first(i);
     this.commit(this.game.open(i), i);
@@ -333,9 +335,16 @@ class Session {
 
   /** The lesson is written for one board, so its first cube has to be the one it points at. */
   private offScript(i: number) {
+    const l = lesson.value;
+    if (run.value.kind === 'tutorial' && l?.strict && i >= 0 && !hint.value) {
+      if (tutorialGoal(l, this.game)?.because.includes(i)) return false;
+      sound.deny();
+      say(`${pointer.value === 'touch' ? 'Tap' : 'Click'} the big number.`);
+      return true;
+    }
     if (run.value.kind !== 'tutorial' || this.game.placed || i < 0 || i === TUTORIAL_START) return false;
     sound.deny();
-    say(lesson.value?.goal ? 'Start with the yellow cube.' : 'Turn the block first.');
+    say(lesson.value?.goal ? 'Start with the glowing cube.' : 'Turn the block first.');
     return true;
   }
 
@@ -453,6 +462,7 @@ class Session {
 
   setPeel(depth: number) {
     const d = this.game.topo.dims;
+    if (depth > 0 && lesson.value?.goal) return;
     if (!peel.value || !this.axis) this.axis = this.stage.facingAxis();
     const max = d[this.axis.axis] - 1;
     peelMax.value = max;
@@ -461,6 +471,7 @@ class Session {
     peel.value = v;
     this.unfocus();
     this.stage.setPeel(v ? { ...this.axis, depth: v } : null);
+    if (hint.value && [...hint.value.cells, ...hint.value.because].some((c) => this.stage.isPeeled(c))) this.clearHint();
     sound.layer(v);
     if (!v) { this.axis = null; peelMax.value = Math.max(...d) - 1; }
   }
@@ -494,6 +505,8 @@ class Session {
     const next = steps[this.lessonStep] ?? null;
     if (lesson.value !== next) {
       lesson.value = next;
+      // Nothing the lesson points at may be hidden.
+      if (next?.goal && peel.value) this.setPeel(0);
       this.stage.setHint([], [], 'plain');
       this.showGoal();
     }

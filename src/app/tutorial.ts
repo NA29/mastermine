@@ -7,6 +7,8 @@ export interface Goal { cells: number[]; because: number[]; tone: Tone }
 export interface Lesson {
   title: string;
   text: (p: Pointer) => string;
+  /** Only the number being pointed at will do. */
+  strict?: boolean;
   goal?: (g: Game) => Goal | null;
   done: (g: Game, focus: number, orbited: boolean) => boolean;
 }
@@ -36,9 +38,10 @@ const lessons: Lesson[] = [
   },
   {
     title: 'Read a number',
+    strict: true,
     text: (p) => `A number counts the mines touching it, corners included. ${click(p)} the big one to see only the cubes it touches.`,
     goal: (g) => ({ cells: [], because: settled(g).slice(0, 1), tone: 'plain' }),
-    done: (g, focus) => focus >= 0 || g.topo.cells.some((c) => g.state[c] === FLAGGED),
+    done: (g, focus) => (focus >= 0 && focus === settled(g)[0]) || g.topo.cells.some((c) => g.state[c] === FLAGGED),
   },
   {
     title: 'Flag the mine',

@@ -38,7 +38,9 @@ async function boot() {
       const note = document.querySelector(innerWidth <= 640 ? '.note, .outcome' : '.outcome');
       if (note) bottom = innerHeight - note.getBoundingClientRect().top + 4;
     }
-    stage.resize(innerWidth, innerHeight, { top, bottom, left: Math.min(px('--pad-left'), innerWidth * 0.55) });
+    // The Peel gauge leaves when the game is over, so the block can have its side of the screen back.
+    const over = app.screen.value === 'play' && (app.status.value === 'won' || app.status.value === 'lost');
+    stage.resize(innerWidth, innerHeight, { top, bottom, left: over ? 0 : Math.min(px('--pad-left'), innerWidth * 0.55) });
   };
   app.session.attach(stage);
   effect(() => {
@@ -52,7 +54,7 @@ async function boot() {
     measure();
     setTimeout(measure, 900); // once the menu has slid into place
   });
-  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; requestAnimationFrame(measure); });
+  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; void app.status.value; requestAnimationFrame(measure); });
   render(<App />, ui);
   measure();
   addEventListener('resize', measure);

@@ -149,7 +149,9 @@ export const cubeFrag = /* glsl */ `
   }
 `;
 
+export const LIFT = 1.3;
 export const numberVert = /* glsl */ `
+  #define LIFT ${LIFT.toFixed(2)}
   in vec4 iPos;   // xyz, scale
   in vec4 iLook;  // value, emphasis, flip, how far it has stepped back
   uniform float uSize;
@@ -169,6 +171,9 @@ export const numberVert = /* glsl */ `
     mv.xy += p;
     vDist = -mv.z;
     gl_Position = projectionMatrix * mv;
+    // The number being talked about stands in front of its neighbours, without changing size.
+    vec4 nearer = projectionMatrix * vec4(mv.xy, mv.z + iLook.y * LIFT, 1.0);
+    gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   }
 `;
 
@@ -198,7 +203,7 @@ export const numberFrag = /* glsl */ `
     vec3 color = uMono > 0.5 ? uColors[6] : uColors[k];
     float f = min(0.55, fogAt(vDist) * 1.7) * (1.0 - vEmph * 0.8);
     vec3 col = mix(mix(uHalo, uFogColor, f), mix(color, uFogColor, f * 0.75), ink);
-    pc_fragColor = vec4(col, halo * (1.0 - 0.4 * vVeil));
+    pc_fragColor = vec4(col, halo * (1.0 - 0.3 * min(vVeil, 1.0)) * (1.0 - clamp(vVeil - 1.0, 0.0, 1.0)));
     #include <colorspace_fragment>
   }
 `;
@@ -335,7 +340,7 @@ export const roomFrag = /* glsl */ `
   uniform mat4 uInvProj, uCamWorld;
   uniform vec3 uTop, uWall, uFloor, uJoint, uSun;
   uniform float uJointAlpha, uWin, uFlash;
-  uniform int uRoom; // 0 tiles, 1 cloth, 2 tiles with warning tape along the floor
+  uniform int uRoom; // 0 tiles, 1 cloth, 2 warning tape along the floor, 3 one lamp
   void main() {
     vec4 e = uInvProj * vec4(vNdc, 1.0, 1.0);
     vec3 dir = mat3(uCamWorld) * normalize(e.xyz / e.w);
@@ -364,6 +369,8 @@ export const roomFrag = /* glsl */ `
       line = 0.0;
     }
     col = mix(col, uJoint, line * uJointAlpha);
+    // Night: the lights are off but for one lamp above the block.
+    if (uRoom == 3 && a.y == m && dir.y < 0.0) col += vec3(0.075, 0.07, 0.06) * exp(-dot(uv, uv) * 2.6);
     if (uRoom == 2 && a.y < m && uv.y < -11.0 / 13.0) {
       // Tape on the lowest course of tiles.
       float t = (uv.x + uv.y) * 13.0, e2 = fwidth(t);

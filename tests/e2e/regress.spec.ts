@@ -254,3 +254,86 @@ test('a click while the view turns by itself opens nothing', async ({ page }) =>
   await page.mouse.move(724, 452);
   expect(await page.evaluate(() => window.determine.stage.rig.turning)).toBe(false);
 });
+
+test('no visible pixel of a number ever opens a cube', async ({ page }) => {
+  test.setTimeout(80_000);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await visit(page, { settings: { theme: 'classic' } });
+  let looked = 0;
+  for (let round = 0; round < 6; round++) {
+    await page.evaluate((r) => { const s = window.determine.session; if (r % 2) s.free('easy', 'block', 'classic'); else s.mission(4); }, round);
+    await page.evaluate(() => { const s = window.determine.session; s.primary(s.game.topo.cells.at(-1)); });
+    await expect.poll(() => app(page, 'status')).toBe('playing');
+    await settle(page);
+    await page.evaluate(() => window.determine.session.askHint());
+    await settle(page);
+    await page.waitForTimeout(400);
+    const png = (await page.screenshot()).toString('base64');
+    const wrong = await page.evaluate(async (png) => {
+      const { stage, session } = window.determine;
+      const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+      const c = new OffscreenCanvas(innerWidth, innerHeight).getContext('2d')!;
+      c.drawImage(img, 0, 0, innerWidth, innerHeight);
+      const bad: number[][] = [];
+      let seen = 0;
+      const px = c.getImageData(0, 0, innerWidth, innerHeight).data;
+      // The blue of a 1 appears nowhere else on the board.
+      for (let y = 70; y < innerHeight - 170; y++) for (let x = 0; x < innerWidth - 72; x++) {
+        const o = (y * innerWidth + x) * 4;
+        if (Math.abs(px[o]! - 10) + Math.abs(px[o + 1]! - 31) + Math.abs(px[o + 2]! - 240) > 50) continue;
+        seen++;
+        const hit = stage.pick(((x + 0.5) / innerWidth) * 2 - 1, 1 - ((y + 0.5) / innerHeight) * 2);
+        if (hit >= 0 && session.game.state[hit] !== 1) bad.push([x, y, hit]);
+      }
+      return { seen, bad: bad.slice(0, 5) };
+    }, png);
+    expect(wrong.bad).toEqual([]);
+    looked += wrong.seen;
+  }
+  expect(looked).toBeGreaterThan(100);
+});
+
+test('the lesson cannot be lost: peeled layers come back, and only the big number counts', async ({ page }) => {
+  await visit(page);
+  await page.getByRole('button', { name: /Learn to play/ }).click();
+  await settle(page);
+  await page.keyboard.press('e'); await page.keyboard.press('e');
+  await page.mouse.move(720, 400); await page.mouse.down(); await page.mouse.move(980, 430, { steps: 6 }); await page.mouse.up();
+  await expect(page.getByRole('heading', { name: 'Open a cube' })).toBeVisible();
+  expect(await app(page, 'peel')).toBe(0);
+  await settle(page);
+  const start = (await find(page, 63))!;
+  await page.mouse.click(start.x, start.y);
+  await expect(page.getByRole('heading', { name: 'Read a number' })).toBeVisible();
+  await settle(page);
+  const other = await game<number>(page, (g, s) => g.topo.cells.find((c: number) => g.state[c] === 1 && g.values[c] && !s.hintBecause.has(c)));
+  await page.evaluate((c) => window.determine.session.primary(c), other);
+  await expect(page.getByText('Click the big number.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Read a number' })).toBeVisible();
+});
+
+test('a hint leaves when its cubes are peeled away', async ({ page }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  await page.keyboard.press('h');
+  await expect(page.getByRole('button', { name: 'Dismiss hint' })).toBeVisible();
+  for (let k = 0; k < 4; k++) await page.keyboard.press('e');
+  const stale = await page.evaluate(() => { const { stage, app } = window.determine, h = app.hint.value; return h ? [...h.cells, ...h.because].some((c: number) => stage.isPeeled(c)) : false; });
+  expect(stale).toBe(false);
+});
+
+test('opening a cube the hint calls a mine flags it instead', async ({ page }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  const cell = await page.evaluate(() => {
+    const { session, app } = window.determine, g = session.game;
+    for (let k = 0; k < 60 && !g.over; k++) {
+      session.askHint();
+      const h = app.hint.value;
+      if (h.kind === 'mine') { session.primary(h.cells[0]); return h.cells[0]; }
+      session.primary(h.cells[0]);
+    }
+    return -1;
+  });
+  expect(cell).toBeGreaterThanOrEqual(0);
+  expect(await app(page, 'status')).toBe('playing');
+  expect(await game(page, `(g) => g.state[${cell}]` as never)).toBe(2);
+});

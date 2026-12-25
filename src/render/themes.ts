@@ -9,8 +9,8 @@ export interface Theme {
   /** Joints between the room's tiles. */
   joint: string;
   jointAlpha: number;
-  /** 0 tiles, 1 cloth, 2 tiles with warning tape along the floor. */
-  surface: 0 | 1 | 2;
+  /** 0 tiles, 1 cloth, 2 tiles with warning tape along the floor, 3 tiles in the dark under one lamp. */
+  surface: 0 | 1 | 2 | 3;
   cube: string;
   cubeShade: string;
   sun: string;
@@ -46,7 +46,7 @@ export const THEMES: Record<ThemeId, Theme> = {
   },
   night: {
     id: 'night', name: 'Night', dark: true,
-    room: ['#202224', '#191b1c', '#121314'], joint: '#000000', jointAlpha: 0.5, surface: 0,
+    room: ['#202224', '#191b1c', '#121314'], joint: '#000000', jointAlpha: 0.5, surface: 3,
     cube: '#6b7175', cubeShade: '#0e1113', sun: '#ffffff', sunPower: 0.78, ambient: 0.38,
     rim: '#ffffff', rimPower: 0.1, fog: 0.3,
     flag: '#ff3b30', flagInk: '#ffffff', glow: '#ffffff', safe: '#ffd60a', danger: '#ff3b30',
