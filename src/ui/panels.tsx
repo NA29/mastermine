@@ -14,7 +14,7 @@ import { muzzled } from '../online/pulse';
 import * as race from '../online/race';
 import { CUBES, THEMES, type CubeId, type ThemeId } from '../render/themes';
 import { Stars } from './App';
-import { Icon } from './icons';
+import { Digit, Icon } from './icons';
 import { radioKeys } from './keys';
 import { keyName, missionName } from './names';
 import { Thumb } from './Thumb';
@@ -213,7 +213,7 @@ export function Settings() {
         })}
       </div>
       <h3>{t('cubes')}</h3>
-      <div class="themes" role="radiogroup" aria-label={t('cubes')} onKeyDown={radioKeys}>
+      <div class="themes" data-n={CUBES.length} role="radiogroup" aria-label={t('cubes')} onKeyDown={radioKeys}>
         {CUBES.map((id) => (
           <Style key={id} id={`cubes:${id}`} on={s.cubes === id} name={t(id)} onPick={() => a.set('cubes', id)}><svg viewBox="0 0 60 40" aria-hidden="true">{FACES[id]}</svg></Style>
         ))}
@@ -279,8 +279,8 @@ export function Help() {
     <div class="help">
       <ul class="rules">
         <li><span class="cell cube" /><p>{t('howRules1')}</p></li>
-        <li><span class="cell well n1">1</span><p>{t('howRules2')}</p></li>
-        <li><span class="cell well n3">3</span><p>{t(touch ? 'howRules3touch' : 'howRules3click')}</p></li>
+        <li><span class="cell well n1"><Digit n={1} /></span><p>{t('howRules2')}</p></li>
+        <li><span class="cell well n3"><Digit n={3} /></span><p>{t(touch ? 'howRules3touch' : 'howRules3click')}</p></li>
         <li><span class="cell cube flagged"><Icon name="flag" /></span><p>{t('howRules4')}</p></li>
         <li><span class="cell well" /><p>{t('howRules5')}</p></li>
         <li><span class="cell cube"><Icon name="defuse" /></span><p>{t('howRules6')}</p></li>

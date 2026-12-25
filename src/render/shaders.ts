@@ -45,13 +45,13 @@ export const cubeVert = /* glsl */ `
   out vec3 vN, vLocal, vWorld;
   out vec4 vLook;
   out float vDist;
-  flat out vec3 vCell;
+  flat out vec4 vRot;
   ${ROTATE}
   void main() {
     vLocal = position;
+    vRot = iRot;
     vN = qrot(iRot, normal);
     vWorld = iPos.xyz + qrot(iRot, position * iPos.w);
-    vCell = iPos.xyz;
     vLook = iLook;
     vec4 mv = viewMatrix * vec4(vWorld, 1.0);
     vDist = -mv.z;
@@ -64,14 +64,15 @@ export const cubeFrag = /* glsl */ `
   in vec3 vN, vLocal, vWorld;
   in vec4 vLook;
   in float vDist;
-  flat in vec3 vCell;
+  flat in vec4 vRot;
   uniform vec3 uCube, uShade, uSun, uRim, uFlag, uFlagInk, uGlow, uSafe, uDanger;
   uniform vec3 uMine, uFace;
+  const float BEVEL = 0.375;
   uniform int uStyle; // 0 keys, 1 crate, 2 steel, 3 ice
   uniform float uSunPower, uAmbient, uRimPower, uWin;
   uniform vec4 uPulse[3]; // centre, radius
   uniform float uPulseFade[3];
-  ${LATTICE}${FOG}
+  ${LATTICE}${FOG}${ROTATE}
 
   vec2 faceUv(vec3 p) {
     vec3 a = abs(p);
@@ -119,23 +120,33 @@ export const cubeFrag = /* glsl */ `
       float brush = 0.97 + 0.05 * (noise(vec2(floor(p.y * 150.0), id)) + noise(vec2(floor(p.y * 47.0), id + 3.0)) - 1.0);
       vec2 r = a - 0.3;
       float rivet = length(r);
-      float k = brush * (1.0 - 0.32 * line(m - 0.375, 0.008));
-      k *= 1.0 - 0.45 * line(rivet - 0.046, 0.008);
-      return vec2(k + 0.18 * (1.0 - smoothstep(0.03, 0.045, rivet)) * (0.5 + (p.y - sign(p.y) * 0.3) * 9.0), 2.4);
+      float k = brush * mix(1.0, 1.16, step(0.375, m)) * (1.0 - 0.5 * line(m - 0.375, 0.011));
+      k *= 1.0 - 0.6 * line(rivet - 0.05, 0.011);
+      return vec2(k + 0.3 * (1.0 - smoothstep(0.034, 0.048, rivet)) * (0.5 + (p.y - sign(p.y) * 0.3) * 9.0), 2.4);
     }
     // Clear at the rim, clouded inside, with a crack or two.
     float c1 = p.x * 0.8 + p.y * 0.35 + 0.05 * sin(p.y * 17.0 + id * 9.0) + (id - 0.5) * 0.35;
     float c2 = p.y * 0.9 - p.x * 0.4 + 0.04 * sin(p.x * 21.0 + id * 5.0) - (id - 0.5) * 0.3;
     float crack = max(line(c1, 0.005) * step(p.y, 0.12), line(c2, 0.004) * step(c1, 0.0));
-    return vec2(0.9 + 0.16 * smoothstep(0.1, 0.44, m) + 0.25 * crack, 2.0);
+    return vec2(0.82 + 0.34 * smoothstep(0.24, 0.44, m) + 0.5 * crack, 2.6);
+  }
+
+  // A flat bevel along every edge, like the raised squares of the original. The cube itself is a plain box:
+  // both faces at an edge lean the same way there, so the two strips read as one cut.
+  vec3 bevelled(vec3 n) {
+    vec3 a = abs(vLocal), flat_ = step(max(a.x, max(a.y, a.z)) - 0.001, a), r = a * (1.0 - flat_);
+    float m = max(r.x, max(r.y, r.z)), w = max(fwidth(m), 1e-4);
+    vec3 side = smoothstep(m - w, m, r) * (1.0 - flat_) * sign(vLocal);
+    return normalize(n + qrot(vRot, side) * smoothstep(BEVEL - w * 0.5, BEVEL + w * 0.5, m));
   }
 
   void main() {
-    vec3 N = normalize(vN);
-    vec3 V = normalize(cameraPosition - vWorld);
+    vec3 N = normalize(vN), V = normalize(cameraPosition - vWorld);
     vec3 q = toLattice(vWorld);
     float ao = ambientOcclusion(q, N);
     float sh = lightThrough(q, N);
+    // The shade between cubes belongs to the flat face; only the light turns with the bevel.
+    N = bevelled(N);
     float cool = step(2.5, vLook.z);
     float tone0 = cool > 0.5 ? 0.0 : vLook.z;
     float flagAmt = max(vLook.x, cool);
@@ -249,12 +260,13 @@ export const numberFrag = /* glsl */ `
     float d = texture(uAtlas, uv).r;
     float w = clamp(fwidth(d) * 0.75, 0.004, 0.2);
     float ink = smoothstep(0.75 - w, 0.75 + w, d);
-    // A soft edge instead of an outline: enough to lift the digit off whatever is behind it.
-    float halo = max(ink, smoothstep(0.28, 0.74, d) * mix(0.66, 0.95, min(1.0, vEmph * 2.0)));
+    // A clean edge lifts the digit off whatever is behind it, a little wider when it is noticed.
+    float rim = mix(0.46, 0.36, min(1.0, vEmph * 2.0));
+    float halo = max(ink, smoothstep(rim - w, rim + w, d));
     // The number in question sits on a plate, in the colour hints have.
     float asked = clamp(vEmph * 2.0 - 1.0, 0.0, 1.0);
-    vec2 b = abs(vUv - 0.5) - 0.3;
-    float edge = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.07;
+    vec2 b = abs(vUv - 0.5) - 0.26;
+    float edge = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.06;
     float plate = (1.0 - smoothstep(-fwidth(edge), fwidth(edge), edge)) * asked;
     halo = max(halo, plate);
     if (halo < 0.03) discard;

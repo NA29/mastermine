@@ -5,7 +5,7 @@ export default {
 
   continue: 'Continuer', learn: 'Apprendre à jouer', twoMinutes: 'Deux minutes', newGame: 'Nouvelle partie', daily: 'Du jour', missions: 'Missions',
   race: 'Course', raceSub: 'Entre amis', stats: 'Stats', settings: 'Réglages', help: 'Comment jouer', soundOn: 'Son activé', soundOff: 'Son coupé',
-  mute: 'Couper le son', unmute: 'Remettre le son', inProgress: 'En cours, {time}', dayStreak: '{time}, jour {n}', ofDone: 'sur {n} réussies', toClear: 'à réussir', play: 'Jouer',
+  mute: 'Couper le son', unmute: 'Remettre le son', inProgress: 'En cours, {time}', dayStreak: '{time}, jour {n}', ofDone: 'sur {n}', toClear: 'à réussir', play: 'Jouer',
 
   easy: 'Facile', medium: 'Moyen', hard: 'Difficile', custom: 'Sur mesure', customSize: '4 à 12', classic: 'Classique', defuseMode: 'Déminage',
   block: 'Bloc', shell: 'Creux', sphere: 'Sphère', diamond: 'Losange', pyramid: 'Pyramide', ring: 'Anneau', cross: 'Croix', wave: 'Vague',
@@ -22,7 +22,7 @@ export default {
   secondFlag: 'Réussis sans aide pour un deuxième drapeau', thirdFlag: 'Moins de {time} pour un troisième drapeau', flagsOf: '{n} drapeaux sur 3',
   takeBack: 'Annuler le coup', showMines: 'Voir les mines', couldI: 'Pouvais-je le savoir ?', changeBlock: 'Changer de bloc', share: 'Partager', tryAgain: 'Réessayer', repeatLesson: 'Refaire la leçon',
   next: 'Suivante : {name}', challenge: 'Défier un ami', sendBack: 'Renvoyer le défi',
-  fewest: 'Minimum sans drapeaux', fewestTip: 'Le plus petit nombre de clics pour dégager ce bloc sans drapeaux. Ouvrir autour des chiffres marqués permet de faire mieux. Les joueurs l’appellent 3BV.', moves: 'Coups', thrift: 'Efficacité', speed: 'Vitesse', perSecond: '{n} par seconde',
+  fewest: 'Minimum sans drapeaux', fewestTip: 'Le plus petit nombre de clics pour dégager ce bloc sans drapeaux. Ouvrir autour des chiffres marqués permet de faire mieux. Les joueurs l’appellent 3BV.', moves: 'Coups', thrift: 'Efficacité', speed: 'Vitesse', perSecond: '{n}/s',
   unlocked: 'Nouveau dans les réglages : {name}', wear: 'Utiliser',
 
   shareDaily: 'Determine, grille du {day}', shareBoard: '{shape} {dims}, {n|# mine|# mines}', shareWon: 'Dégagé en {time}', shareHelp: 'Dégagé en {time} avec de l’aide',

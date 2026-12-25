@@ -20,7 +20,7 @@ export default {
   secondFlag: 'Clear it without help for a second flag', thirdFlag: 'Under {time} for a third flag', flagsOf: '{n} of 3 flags',
   takeBack: 'Take it back', showMines: 'Show the mines', couldI: 'Could I have known?', changeBlock: 'Change block', share: 'Share', tryAgain: 'Try again', repeatLesson: 'Repeat lesson',
   next: 'Next: {name}', challenge: 'Challenge a friend', sendBack: 'Send it back',
-  fewest: 'Fewest, no flags', fewestTip: 'The fewest clicks that clear this block without flags. Opening around flagged numbers can beat it. Players call it 3BV.', moves: 'Moves', thrift: 'Efficiency', speed: 'Speed', perSecond: '{n} per second',
+  fewest: 'Fewest, no flags', fewestTip: 'The fewest clicks that clear this block without flags. Opening around flagged numbers can beat it. Players call it 3BV.', moves: 'Moves', thrift: 'Efficiency', speed: 'Speed', perSecond: '{n}/s',
   unlocked: 'New in Settings: {name}', wear: 'Use it',
 
   shareDaily: 'Determine, daily {day}', shareBoard: '{shape} {dims}, {n|# mine|# mines}', shareWon: 'Cleared in {time}', shareHelp: 'Cleared in {time} with help',

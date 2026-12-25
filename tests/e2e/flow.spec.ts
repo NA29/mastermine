@@ -70,7 +70,7 @@ test('an unfinished game survives a reload', async ({ page }) => {
 });
 
 test('damaged storage is ignored', async ({ page }) => {
-  const errors = await visit(page, { settings: { theme: 'nope', volume: 'loud' }, log: [1], run: { run: { kind: 'free', key: 'x', label: 'Broken' }, game: { spec: { shape: 'block', dims: [5, 5, 5], mines: 3, mode: 'classic', seed: 1, noGuess: true }, status: 'playing', mines: [9999], state: 'x' }, seconds: 3, hints: 0, rewinds: 0 }, last: { level: 7 } });
+  const errors = await visit(page, { settings: { theme: 'nope', volume: 'loud' }, log: [1], run: { run: { kind: 'free', key: 'easy block classic' }, game: { spec: { shape: 'block', dims: [5, 5, 5], mines: 3, mode: 'classic', seed: 1, noGuess: true }, status: 'playing', mines: [9999], state: 'x' }, seconds: 3, hints: 0, rewinds: 0 }, last: { level: 7 } });
   await page.getByRole('button', { name: /Continue/ }).click();
   await expect(page.getByText('That game could not be restored.')).toBeVisible();
   await dive(page);
@@ -86,7 +86,7 @@ test('daily starts open and is the same board twice', async ({ page }) => {
   const mine = await game(page, (g) => g.save().state);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Quit to title' }).click();
-  const board = async () => { await page.getByRole('button', { name: /Daily/ }).click(); await expect.poll(() => app(page, 'status')).toBe('playing'); return game(page, (g) => g.save().mines.join()); };
+  const board = async () => { await page.getByRole('button', { name: /Daily/ }).click(); await page.locator('.today .lead').click(); await expect.poll(() => app(page, 'status')).toBe('playing'); return game(page, (g) => g.save().mines.join()); };
   const a = await board();
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Quit to title' }).click();

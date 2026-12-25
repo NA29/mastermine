@@ -1,9 +1,8 @@
 import {
-  BufferGeometry, Color, Data3DTexture, DynamicDrawUsage, Float32BufferAttribute, IcosahedronGeometry, CylinderGeometry,
+  BoxGeometry, BufferGeometry, Color, Data3DTexture, DynamicDrawUsage, Float32BufferAttribute, IcosahedronGeometry, CylinderGeometry,
   InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Matrix4, Mesh, PlaneGeometry, Quaternion, RedFormat, Scene,
   ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, WebGLRenderer, type IUniform,
 } from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FLAGGED, HIDDEN, OPEN, type Game, type GameEvent, type Move } from '../core/game';
 import { coords } from '../core/topology';
@@ -17,7 +16,8 @@ import { CUBES, type CubeId, type Theme } from './themes';
 export const CUBE = 0.92;
 const SPECK = 0.15;
 /** Reach of a digit within its square, and how far one shrinks when another stands in front of it. */
-const SIZE = 0.72, DIGIT_W = 0.35, DIGIT_H = 0.49, PLATE = 0.37 * SIZE;
+// How much of a number can be hit, and how much of it is ink.
+const SIZE = 0.72, DIGIT_W = 0.35, DIGIT_H = 0.49, INK_W = 0.33, INK_H = 0.37, PLATE = 0.32 * SIZE;
 /** What a cell currently looks like. Lags the rules while a cascade plays. */
 const CLOSED = 0, CLEAR = 1, FLAG = 2, MINE = 3, COOL = 4;
 
@@ -125,10 +125,10 @@ export class Stage {
   private readonly dangerColor = new Color();
   private readonly v = new Vector3();
 
-  constructor(readonly canvas: HTMLCanvasElement, font: string) {
+  constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
     this.renderer.info.autoReset = true;
-    this.cubeGeo = keycap();
+    this.cubeGeo = new BoxGeometry(CUBE, CUBE, CUBE);
     this.mineGeo = mineGeometry();
 
     this.u = {
@@ -142,7 +142,7 @@ export class Stage {
       uWin: { value: 0 }, uFlash: { value: 0 },
       uPulse: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPulseFade: { value: [0, 0, 0] },
       uMine: { value: new Color() }, uFace: { value: this.faceColor }, uStyle: { value: 0 },
-      uAtlas: { value: numberAtlas(font) }, uGrid: { value: new Vector2(ATLAS_COLS, ATLAS_ROWS) },
+      uAtlas: { value: numberAtlas() }, uGrid: { value: new Vector2(ATLAS_COLS, ATLAS_ROWS) },
       uColors: { value: Array.from({ length: 9 }, () => new Color()) }, uHalo: { value: new Color() }, uMono: { value: 0 },
       uSize: { value: SIZE },
       uTop: { value: new Color() }, uWall: { value: new Color() }, uFloor: { value: new Color() },
@@ -186,7 +186,7 @@ export class Stage {
   setCubes(id: CubeId) {
     this.material = id;
     this.cubeColor.set(this.theme.cube);
-    const tint = { keys: null, crate: [1.42, 0.92, 0.46], steel: [0.93, 1, 1.08], ice: [0.72, 1.05, 1.3] }[id];
+    const tint = { keys: null, crate: [1.42, 0.92, 0.46], steel: [0.68, 0.76, 0.84], ice: [0.42, 1.02, 1.5] }[id];
     if (tint) {
       const { r, g, b } = this.cubeColor, l = r * 0.2126 + g * 0.7152 + b * 0.0722;
       this.cubeColor.setRGB(Math.min(1, l * tint[0]!), Math.min(1, l * tint[1]!), Math.min(1, l * tint[2]!));
@@ -976,7 +976,7 @@ export class Stage {
       if (far <= 0.1) return;
       const u = (x * c[0]! + y * c[1]! + z * c[2]!) / far, v = (x * c[4]! + y * c[5]! + z * c[6]!) / far;
       const size = (Math.max(this.snT[j]!, 0.01) * this.digits) / far;
-      const plate = this.emT[j]! > 0.5 ? PLATE * 2 * size : 0, w = Math.max(plate, DIGIT_W * size), h = Math.max(plate, DIGIT_H * size);
+      const plate = this.emT[j]! > 0.5 ? PLATE * 2 * size : 0, w = Math.max(plate, INK_W * size), h = Math.max(plate, INK_H * size);
       let back = 0;
       // A little slack either way, so nothing flickers on the edge.
       const limit = this.veilT[j] ? 0.05 : 0.14;
@@ -1119,14 +1119,6 @@ export class Stage {
   /** Board and camera at rest. Stray smoke does not count. */
   get idle() { return !this.awake && !this.pending.length && !this.blast && this.rig.settled; }
   get themeId() { return this.theme.id; }
-}
-
-/** A cube with cut edges and flat facets, like the raised keys of the original. */
-function keycap(): BufferGeometry {
-  const g = new RoundedBoxGeometry(CUBE, CUBE, CUBE, 1, 0.085).toNonIndexed();
-  g.deleteAttribute('uv');
-  g.computeVertexNormals();
-  return g;
 }
 
 /** A contact mine: a ball with blunt horns. */

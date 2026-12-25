@@ -5,7 +5,7 @@ export default {
 
   continue: 'Continuar', learn: 'Aprenda a jogar', twoMinutes: 'Dois minutos', newGame: 'Novo jogo', daily: 'Diário', missions: 'Missões',
   race: 'Corrida', raceSub: 'Com amigos', stats: 'Dados', settings: 'Ajustes', help: 'Como jogar', soundOn: 'Com som', soundOff: 'Sem som',
-  mute: 'Tirar o som', unmute: 'Ligar o som', inProgress: 'Em jogo, {time}', dayStreak: '{time}, dia {n}', ofDone: 'de {n} feitas', toClear: 'a fazer', play: 'Jogar',
+  mute: 'Tirar o som', unmute: 'Ligar o som', inProgress: 'Em jogo, {time}', dayStreak: '{time}, dia {n}', ofDone: 'de {n}', toClear: 'a fazer', play: 'Jogar',
 
   easy: 'Fácil', medium: 'Médio', hard: 'Difícil', custom: 'Sob medida', customSize: '4 a 12', classic: 'Clássico', defuseMode: 'Desarmar',
   block: 'Bloco', shell: 'Oco', sphere: 'Esfera', diamond: 'Losango', pyramid: 'Pirâmide', ring: 'Anel', cross: 'Cruz', wave: 'Onda',
@@ -22,7 +22,7 @@ export default {
   secondFlag: 'Limpe sem ajuda para a segunda bandeira', thirdFlag: 'Menos de {time} para a terceira bandeira', flagsOf: '{n} de 3 bandeiras',
   takeBack: 'Desfazer', showMines: 'Ver as minas', couldI: 'Dava para saber?', changeBlock: 'Trocar bloco', share: 'Compartilhar', tryAgain: 'De novo', repeatLesson: 'Repetir lição',
   next: 'Próxima: {name}', challenge: 'Desafiar um amigo', sendBack: 'Devolver o desafio',
-  fewest: 'Mínimo sem bandeiras', fewestTip: 'O menor número de cliques que limpa este bloco sem bandeiras. Abrir em volta de números marcados pode superar isso. Os jogadores chamam de 3BV.', moves: 'Jogadas', thrift: 'Eficiência', speed: 'Velocidade', perSecond: '{n} por segundo',
+  fewest: 'Mínimo sem bandeiras', fewestTip: 'O menor número de cliques que limpa este bloco sem bandeiras. Abrir em volta de números marcados pode superar isso. Os jogadores chamam de 3BV.', moves: 'Jogadas', thrift: 'Eficiência', speed: 'Velocidade', perSecond: '{n}/s',
   unlocked: 'Novo em Ajustes: {name}', wear: 'Usar',
 
   shareDaily: 'Determine, diário {day}', shareBoard: '{shape} {dims}, {n|# mina|# minas}', shareWon: 'Limpo em {time}', shareHelp: 'Limpo em {time} com ajuda',

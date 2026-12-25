@@ -35,6 +35,8 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
   if ((req.method !== 'GET' || socket) && req.headers.get('origin') !== url.origin) throw new Refuse(403, 'origin');
   if (req.method !== 'GET' || socket) {
     const { success } = await env.LIMIT.limit({ key: `${head} ${req.headers.get('cf-connecting-ip') ?? 'local'}` });
+    // Counts are not worth an error message.
+    if (!success && head === 'pulse') return json({ ok: false });
     if (!success) throw new Refuse(429, 'slow');
   }
 

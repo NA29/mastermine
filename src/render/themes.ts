@@ -45,7 +45,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     rim: '#ffffff', rimPower: 0.08, fog: 0.2,
     flag: '#e01b24', flagInk: '#ffffff', glow: '#ffffff', safe: '#ffd60a', danger: '#e01b24',
     mine: '#17191b', face: '#ffd60a', smoke: '#2a2e31',
-    numbers: ['#1a35c8', '#17702c', '#c4151f', '#23216e', '#6f1a1a', '#0b636c', '#15171a', '#53595e', '#15171a'], halo: '#ffffff',
+    numbers: ['#0b1fd6', '#0a6b1c', '#d0101a', '#1a1a7c', '#7a1212', '#00676b', '#0c0d0e', '#4c5257', '#0c0d0e'], halo: '#ffffff',
   },
   night: {
     id: 'night', dark: true,
@@ -72,7 +72,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     rim: '#ffffff', rimPower: 0.05, fog: 0.16,
     flag: '#d3131f', flagInk: '#ffffff', glow: '#fff3a8', safe: '#ffcf1a', danger: '#d3131f',
     mine: '#121414', face: '#ffcf1a', smoke: '#22302a',
-    numbers: ['#1a35c8', '#17702c', '#c4151f', '#23216e', '#6f1a1a', '#0b636c', '#15171a', '#53595e', '#15171a'], halo: '#ffffff',
+    numbers: ['#0b1fd6', '#0a6b1c', '#d0101a', '#1a1a7c', '#7a1212', '#00676b', '#0c0d0e', '#4c5257', '#0c0d0e'], halo: '#ffffff',
   },  paper: {
     id: 'paper', dark: false,
     room: ['#f7f9fa', '#eff3f5', '#e2e8ec'], joint: '#4d8fc4', jointAlpha: 0.5, surface: 4,
@@ -80,7 +80,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     rim: '#ffffff', rimPower: 0.02, fog: 0.1,
     flag: '#e01b24', flagInk: '#ffffff', glow: '#bfe0ff', safe: '#ffd60a', danger: '#e01b24',
     mine: '#17191b', face: '#ffd60a', smoke: '#8b969e',
-    numbers: ['#1a35c8', '#17702c', '#c4151f', '#23216e', '#6f1a1a', '#0b636c', '#15171a', '#53595e', '#15171a'], halo: '#ffffff',
+    numbers: ['#0b1fd6', '#0a6b1c', '#d0101a', '#1a1a7c', '#7a1212', '#00676b', '#0c0d0e', '#4c5257', '#0c0d0e'], halo: '#ffffff',
   },
   desert: {
     id: 'desert', dark: false,
@@ -89,7 +89,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     rim: '#ffe6b8', rimPower: 0.12, fog: 0.22,
     flag: '#d8201c', flagInk: '#ffffff', glow: '#fff1c9', safe: '#ffd60a', danger: '#d8201c',
     mine: '#17170f', face: '#ffd60a', smoke: '#6d5733',
-    numbers: ['#1a35c8', '#17702c', '#c4151f', '#23216e', '#6f1a1a', '#0b636c', '#15171a', '#53595e', '#15171a'], halo: '#fff6e4',
+    numbers: ['#0b1fd6', '#0a6b1c', '#d0101a', '#1a1a7c', '#7a1212', '#00676b', '#0c0d0e', '#4c5257', '#0c0d0e'], halo: '#fff6e4',
   },
   radar: {
     id: 'radar', dark: true,

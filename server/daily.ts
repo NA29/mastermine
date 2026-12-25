@@ -54,7 +54,7 @@ export class DailyBoard extends DurableObject<Env> {
   }
 
   /** The try is over, one way or the other. A win is played again from its moves before it counts. */
-  finish(day: string, player: string, ticket: string, steps: unknown): { ok: true } | { refused: 'ticket' | 'moves' | 'help' | 'speed' } {
+  finish(day: string, player: string, ticket: string, steps: unknown): { ok: true } | { refused: 'ticket' | 'moves' | 'help' | 'speed' | 'clock' } {
     const now = Date.now(), t = this.mine(player);
     if (!t || t.ticket !== ticket || t.spent) return { refused: 'ticket' };
     this.sql.exec('UPDATE tries SET spent = 1 WHERE player = ?', player);
@@ -65,6 +65,8 @@ export class DailyBoard extends DurableObject<Env> {
     if (!played.won) return { ok: true };
     if (!played.clean) return { refused: 'help' };
     if (played.ms < played.moves * QUICKEST) return { refused: 'speed' };
+    // Moves cannot have taken longer than the time there was. This makes even a program wait as long as it claims.
+    if (played.ms > now - t.begun + GRACE) return { refused: 'clock' };
     this.sql.exec('UPDATE tries SET ms = ? WHERE player = ?', Math.max(played.ms, now - t.begun - GRACE), player);
     return { ok: true };
   }

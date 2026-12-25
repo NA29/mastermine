@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { DOTS } from '../render/glyphs';
 
 /* Drawn on a 24 grid with square ends and solid shapes, to sit on the keys the way the original's symbols did. */
 const paths: Record<string, JSX.Element> = {
@@ -61,3 +62,9 @@ export const Wordmark = () => (
     <span aria-hidden="true">determ<svg viewBox="0 0 50 100"><path d="M0 41h19v59H0z" /><path d="M0 0v34L50 17z" class="red" /></svg>ne</span>
   </h1>
 );
+
+/** A number the way the board draws it. */
+export function Digit({ n }: { n: number }) {
+  const d = DOTS[n]!.map((row, y) => [...row].map((dot, x) => (dot === '#' ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('');
+  return <svg class="digit" viewBox={`0 0 ${DOTS[n]![0]!.length} 10`} role="img" aria-label={String(n)}><path d={d} /></svg>;
+}

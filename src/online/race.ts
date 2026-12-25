@@ -27,10 +27,13 @@ export async function make() {
   try { join((await call<{ code: string }>('race', {})).code); }
   catch (e) { joining.value = false; trouble.value = why(e) === 'slow' ? 'slow' : 'offline'; }
 }
+const address = (hash: string) => history.replaceState(null, '', location.pathname + location.search + hash);
+
 export function join(c: string) {
   leave();
   code = c.toUpperCase();
-  if (!CODE.test(code)) { trouble.value = 'gone'; return; }
+  if (!CODE.test(code)) { trouble.value = 'gone'; address(''); return; }
+  address(`#race=${code}`);
   trouble.value = null;
   joining.value = true;
   tries = 0;
@@ -63,6 +66,7 @@ export function leave() {
   const s = socket;
   socket = null;
   s?.close();
+  if (location.hash.startsWith('#race=')) address('');
   room.value = null; joining.value = false; lost.value = false; count.value = 0; race = 0;
 }
 

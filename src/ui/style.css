@@ -170,6 +170,7 @@ h1, h2, h3 { font-weight: 800; font-stretch: 112%; line-height: 1.1; letter-spac
 .note .x .icon { width: 16px; }
 
 .outcome { width: fit-content; max-width: min(860px, 100%); padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; animation: rise 0.3s; }
+.outcome:has(.sums, .verdict, .gift, .podium) { max-width: min(560px, 100%); }
 .outcome .words { display: flex; align-items: center; gap: 16px; }
 .outcome .face { width: 64px; height: 64px; }
 .outcome h2 { font-size: 25px; }
@@ -306,6 +307,7 @@ tbody th { font-weight: 650; }
 .rules li { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; }
 .rules .flagged { background: var(--red); border-color: var(--accent-hi) var(--accent-lo) var(--accent-lo) var(--accent-hi); }
 .rules .flagged .icon, .rules .flagged .red { color: #fff; fill: #fff; }
+.digit { height: 20px; fill: currentColor; shape-rendering: crispEdges; }
 .rules .cell { width: 40px; height: 40px; display: grid; place-items: center; font-size: 23px; font-weight: 850; }
 .keys th { width: 42%; }
 kbd { display: inline-block; font: 650 14px/1.3 var(--sans); padding: 2px 8px; background: var(--flat); border: 1px solid var(--line); }
@@ -331,8 +333,10 @@ kbd { display: inline-block; font: 650 14px/1.3 var(--sans); padding: 2px 8px; b
   .dock { width: 100%; max-width: 440px; }
   .dock .key { min-width: 0; padding: 0 8px; }
   .tools { flex: 1; margin-right: 6px; } .tools .key { flex: 1; }
+  .dock .key { font-size: 16px; }
   .aid { flex-direction: column; gap: 1px !important; font-size: 14px !important; width: 66px; }
   .aid .icon { width: 20px; height: 20px; }
+  @media (max-width: 380px) { .dock .key { padding: 0 3px; font-size: 14px; gap: 5px; } .aid { width: auto; min-width: 62px; font-size: 13px !important; } }
   .outcome { flex-direction: column; align-items: stretch; }
   .acts button { flex: 1 1 auto; padding: 0 10px; }
   .sheet, .sheet:has(.pause) { width: 100%; margin: auto 0 0; }
@@ -344,11 +348,11 @@ kbd { display: inline-block; font: 650 14px/1.3 var(--sans); padding: 2px 8px; b
   .custom { grid-template-columns: 1fr; }
   .launch { bottom: calc(-18px - var(--safe-b)); margin: 0 -14px calc(-18px - var(--safe-b)); padding: 10px 14px calc(14px + var(--safe-b)); }
   .missions ol { grid-template-columns: repeat(3, 1fr); }
-  .themes { grid-template-columns: repeat(2, 1fr); }
+  .themes { grid-template-columns: repeat(3, 1fr); } .themes[data-n='4'] { grid-template-columns: repeat(2, 1fr); } .themes[data-n='4'] .key > svg { height: 72px; }
   .stats dl { grid-template-columns: 1fr 1fr; }
   .today { grid-template-columns: 64px 1fr; gap: 12px; } .today > .lead { grid-column: 1 / -1; }
   .duel { grid-template-columns: 84px 1fr; gap: 14px; } .duel .acts .lead { flex: 2; }
-  .sums { justify-content: space-between; gap: 6px 14px; }
+  .sums { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 6px 14px; } .sums div { display: flex; flex-direction: column; justify-content: space-between; }
   .settings > .choice { flex-wrap: wrap; } .settings > .choice button { flex: 1 0 30%; }
   .days { grid-template-columns: repeat(7, 1fr); }
   .line:has(.choice, .slider) { flex-wrap: wrap; gap: 4px 18px; padding: 8px 0; }
@@ -360,7 +364,7 @@ kbd { display: inline-block; font: 650 14px/1.3 var(--sans); padding: 2px 8px; b
   .shapes .thumb { width: 44px; }
   .newgame { gap: 10px; }
   .field { grid-auto-rows: 74px; }
-  .field .key { font-size: 16px; padding: 5px 8px; }
+  .field .key { font-size: 16px; padding: 5px 8px; } .field .wide { padding: 3px 10px; gap: 2px; line-height: 1.05; }
   .field .icon { width: 24px; height: 24px; } .field .big { font-size: 26px; }
 }
 /* Phones on their side ------------------------------------------------- */

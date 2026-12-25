@@ -28,8 +28,9 @@ function unsupported() {
 function arrive() {
   const m = /^#(beat|race)=(.+)$/.exec(location.hash);
   if (!m) return;
-  history.replaceState(null, '', location.pathname + location.search);
+  // The room stays in the address, so a reload in the middle of a race walks back in.
   if (m[1] === 'race') { app.panel.value = 'race'; race.join(m[2]!); return; }
+  history.replaceState(null, '', location.pathname + location.search);
   const c = decode(m[2]!);
   if (!c || c === 'old') return app.say(t(c ? 'oldLink' : 'badLink'));
   app.challenge.value = c;
@@ -37,12 +38,12 @@ function arrive() {
 }
 
 async function boot() {
-  // The numbers on the board are drawn from this font, so it has to be there first. So do the words.
+  // Show the title once, in its own letters and the right language.
   const words = Promise.race([speak(app.language.value), new Promise((r) => setTimeout(r, 2500))]);
-  await Promise.race([document.fonts.load(`700 78px ${FONT}`, '0123456789'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
+  await Promise.race([document.fonts.load(`700 17px ${FONT}`), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
   await words;
   let stage: Stage;
-  try { stage = new Stage(canvas, FONT); } catch { return unsupported(); }
+  try { stage = new Stage(canvas); } catch { return unsupported(); }
 
   const measure = () => {
     const css = getComputedStyle(document.documentElement);

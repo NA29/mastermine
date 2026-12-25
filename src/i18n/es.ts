@@ -5,7 +5,7 @@ export default {
 
   continue: 'Continuar', learn: 'Aprende a jugar', twoMinutes: 'Dos minutos', newGame: 'Nueva partida', daily: 'Diario', missions: 'Misiones',
   race: 'Carrera', raceSub: 'Con amigos', stats: 'Datos', settings: 'Ajustes', help: 'Cómo se juega', soundOn: 'Con sonido', soundOff: 'Sin sonido',
-  mute: 'Silenciar', unmute: 'Activar sonido', inProgress: 'En curso, {time}', dayStreak: '{time}, día {n}', ofDone: 'de {n} hechas', toClear: 'por hacer', play: 'Jugar',
+  mute: 'Silenciar', unmute: 'Activar sonido', inProgress: 'En curso, {time}', dayStreak: '{time}, día {n}', ofDone: 'de {n}', toClear: 'por hacer', play: 'Jugar',
 
   easy: 'Fácil', medium: 'Medio', hard: 'Difícil', custom: 'A medida', customSize: '4 a 12', classic: 'Clásico', defuseMode: 'Desactivar',
   block: 'Bloque', shell: 'Hueco', sphere: 'Esfera', diamond: 'Rombo', pyramid: 'Pirámide', ring: 'Anillo', cross: 'Cruz', wave: 'Ola',
@@ -22,7 +22,7 @@ export default {
   secondFlag: 'Hazlo sin ayuda para la segunda bandera', thirdFlag: 'Menos de {time} para la tercera bandera', flagsOf: '{n} de 3 banderas',
   takeBack: 'Deshacer', showMines: 'Ver las minas', couldI: '¿Podía saberlo?', changeBlock: 'Cambiar bloque', share: 'Compartir', tryAgain: 'Otra vez', repeatLesson: 'Repetir lección',
   next: 'Siguiente: {name}', challenge: 'Retar a un amigo', sendBack: 'Devolver el reto',
-  fewest: 'Mínimo sin banderas', fewestTip: 'El mínimo de clics que despeja este bloque sin banderas. Abrir alrededor de números marcados puede mejorarlo. Los jugadores lo llaman 3BV.', moves: 'Jugadas', thrift: 'Eficiencia', speed: 'Velocidad', perSecond: '{n} por segundo',
+  fewest: 'Mínimo sin banderas', fewestTip: 'El mínimo de clics que despeja este bloque sin banderas. Abrir alrededor de números marcados puede mejorarlo. Los jugadores lo llaman 3BV.', moves: 'Jugadas', thrift: 'Eficiencia', speed: 'Velocidad', perSecond: '{n}/s',
   unlocked: 'Nuevo en Ajustes: {name}', wear: 'Usar',
 
   shareDaily: 'Determine, diario {day}', shareBoard: '{shape} {dims}, {n|# mina|# minas}', shareWon: 'Despejado en {time}', shareHelp: 'Despejado en {time} con ayuda',

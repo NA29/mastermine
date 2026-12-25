@@ -120,7 +120,7 @@ test('two tabs add to the same stats instead of overwriting each other', async (
 });
 
 test('damaged stats never blank the page', async ({ page }) => {
-  const errors = await visit(page, { log: { entries: { a: null, b: { played: 'x' } }, stars: null, dailies: { '2026-01-01': null }, seconds: 'no' }, run: { run: null, game: {} }, 'run-daily': [3] });
+  const errors = await visit(page, { taught: { yes: true }, log: { entries: { a: null, b: { played: 'x' } }, stars: null, dailies: { '2026-01-01': null }, seconds: 'no' }, run: { run: null, game: {} }, 'run-daily': [3] });
   await page.getByRole('button', { name: /Stats/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -259,7 +259,7 @@ test('no visible pixel of a number ever opens a cube', async ({ page }) => {
     const png = (await page.screenshot()).toString('base64');
     const wrong = await page.evaluate(async (png) => {
       const { stage, session } = window.determine;
-      const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob());
+      const img = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))]));
       const c = new OffscreenCanvas(innerWidth, innerHeight).getContext('2d')!;
       c.drawImage(img, 0, 0, innerWidth, innerHeight);
       const bad: number[][] = [];
@@ -268,7 +268,7 @@ test('no visible pixel of a number ever opens a cube', async ({ page }) => {
       // The blue of a 1 appears nowhere else on the board.
       for (let y = 70; y < innerHeight - 170; y++) for (let x = 0; x < innerWidth - 72; x++) {
         const o = (y * innerWidth + x) * 4;
-        if (Math.abs(px[o]! - 26) + Math.abs(px[o + 1]! - 53) + Math.abs(px[o + 2]! - 200) > 40) continue;
+        if (Math.abs(px[o]! - 11) + Math.abs(px[o + 1]! - 31) + Math.abs(px[o + 2]! - 214) > 40) continue;
         seen++;
         const hit = stage.pick(((x + 0.5) / innerWidth) * 2 - 1, 1 - ((y + 0.5) / innerHeight) * 2);
         if (hit >= 0 && session.game.state[hit] !== 1) bad.push([x, y, hit]);

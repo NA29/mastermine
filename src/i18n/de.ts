@@ -5,7 +5,7 @@ export default {
 
   continue: 'Weiter', learn: 'Spielen lernen', twoMinutes: 'Zwei Minuten', newGame: 'Neues Spiel', daily: 'Täglich', missions: 'Missionen',
   race: 'Rennen', raceSub: 'Mit Freunden', stats: 'Statistik', settings: 'Optionen', help: 'So geht’s', soundOn: 'Ton an', soundOff: 'Ton aus',
-  mute: 'Ton aus', unmute: 'Ton an', inProgress: 'Läuft, {time}', dayStreak: '{time}, Tag {n}', ofDone: 'von {n} geschafft', toClear: 'zu schaffen', play: 'Spielen',
+  mute: 'Ton aus', unmute: 'Ton an', inProgress: 'Läuft, {time}', dayStreak: '{time}, Tag {n}', ofDone: 'von {n}', toClear: 'zu schaffen', play: 'Spielen',
 
   easy: 'Leicht', medium: 'Mittel', hard: 'Schwer', custom: 'Eigene', customSize: '4 bis 12', classic: 'Klassisch', defuseMode: 'Entschärfen',
   block: 'Block', shell: 'Hohl', sphere: 'Kugel', diamond: 'Raute', pyramid: 'Pyramide', ring: 'Ring', cross: 'Kreuz', wave: 'Welle',
@@ -22,7 +22,7 @@ export default {
   secondFlag: 'Schaff es ohne Hilfe für die zweite Flagge', thirdFlag: 'Unter {time} für die dritte Flagge', flagsOf: '{n} von 3 Flaggen',
   takeBack: 'Zurücknehmen', showMines: 'Minen zeigen', couldI: 'War das zu wissen?', changeBlock: 'Block ändern', share: 'Teilen', tryAgain: 'Nochmal', repeatLesson: 'Lektion wiederholen',
   next: 'Weiter: {name}', challenge: 'Freund herausfordern', sendBack: 'Zurückschicken',
-  fewest: 'Minimum ohne Flaggen', fewestTip: 'So wenige Klicks räumen diesen Block ohne Flaggen. Mit Flaggen und Öffnen um Zahlen geht es noch knapper. Spieler nennen das 3BV.', moves: 'Züge', thrift: 'Effizienz', speed: 'Tempo', perSecond: '{n} pro Sekunde',
+  fewest: 'Minimum ohne Flaggen', fewestTip: 'So wenige Klicks räumen diesen Block ohne Flaggen. Mit Flaggen und Öffnen um Zahlen geht es noch knapper. Spieler nennen das 3BV.', moves: 'Züge', thrift: 'Effizienz', speed: 'Tempo', perSecond: '{n}/s',
   unlocked: 'Neu in den Optionen: {name}', wear: 'Benutzen',
 
   shareDaily: 'Determine, täglich {day}', shareBoard: '{shape} {dims}, {n|# Mine|# Minen}', shareWon: 'Geräumt in {time}', shareHelp: 'Geräumt in {time} mit Hilfe',
@@ -63,7 +63,7 @@ export default {
 
   flagsWhy: 'Eine Flagge für einen geräumten Block, zwei ohne Hilfe, drei, wenn du auch noch schnell warst. Du hast *{n}* von {of}.', nMines: '{n|# Mine|# Minen}', nMinesDefuse: '{n|# Mine|# Minen}, entschärfen', locked: '{id}. Gesperrt',
   zSmall: 'Die kleinen', zOdd: 'Schräge Formen', zBig: 'Größer', zDense: 'Dichter', zLast: 'Die letzten vier',
-  m1: 'Vier hoch drei', m2: 'Platte', m3: 'Treppenhaus', m4: 'Räumkommando', m5: 'Rahmen', m6: 'Hohle Kiste', m7: 'Gizeh', m8: 'Kreuzung', m9: 'Abrissbirne', m10: 'Türbogen',
+  m1: 'Vier hoch drei', m2: 'Platte', m3: 'Treppenhaus', m4: 'Räumtrupp', m5: 'Rahmen', m6: 'Hohle Kiste', m7: 'Gizeh', m8: 'Kreuzung', m9: 'Abrissbirne', m10: 'Türbogen',
   m11: 'Murmel', m12: 'Wellblech', m13: 'Roter Draht', m14: 'Eieruhr', m15: 'Fliegenpilz', m16: 'Rohdiamant', m17: 'Tresor', m18: 'Schornstein', m19: 'Donut', m20: 'Zikkurat',
   m21: 'Erste Hilfe', m22: 'Kleiner Planet', m23: 'Blauer Draht', m24: 'Eintausend',
 

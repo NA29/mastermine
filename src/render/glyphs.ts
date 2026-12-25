@@ -36,21 +36,44 @@ function edt(grid: Float64Array, n: number) {
   }
 }
 
+/** Drawn dot by dot after the digits of the original, three dots to an upright and two to a bar. */
+export const DOTS = [
+  '.######. ######## ###..### ###..### ###..### ###..### ###..### ###..### ######## .######.',
+  '..###. .####. #####. ..###. ..###. ..###. ..###. ..###. ###### ######',
+  '#######. ######## .....### .....### ..#####. .#####.. ###..... ###..... ######## ########',
+  '#######. ######## .....### .....### ..#####. ..#####. .....### .....### ######## #######.',
+  '..###.### ..###.### .###..### .###..### ######### ######### ......### ......### ......### ......###',
+  '######## ######## ###..... ###..... #######. ######## .....### .....### ######## #######.',
+  '.######. #######. ###..... ###..... #######. ######## ###..### ###..### ######## .######.',
+  '######## ######## .....### .....### ....###. ....###. ...###.. ...###.. ..###... ..###...',
+  '.######. ######## ###..### ###..### .######. .######. ###..### ###..### ######## .######.',
+  '.######. ######## ###..### ###..### ######## .####### .....### .....### .####### .######.',
+].map((d) => d.split(' '));
+const DOT = 4, SMALL = 3.2;
+
+function digits(g: CanvasRenderingContext2D, n: number) {
+  const ds = [...String(n)].map((c) => DOTS[+c]!), u = n > 9 ? SMALL : DOT;
+  let x = (CELL - u * (ds.reduce((w, d) => w + d[0]!.length + 1, -1))) / 2;
+  // One path, so that neighbouring dots leave no seam.
+  g.beginPath();
+  for (const d of ds) {
+    d.forEach((row, j) => [...row].forEach((dot, i) => dot === '#' && g.rect(x + i * u, CELL / 2 + (j - 5) * u, u, u)));
+    x += (d[0]!.length + 1) * u;
+  }
+  g.fill();
+}
+
 /** Signed distance atlas of the numbers 0..26, so they stay crisp at any zoom. */
-export function numberAtlas(font: string): DataTexture {
+export function numberAtlas(): DataTexture {
   const c = document.createElement('canvas');
   c.width = c.height = CELL;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   const W = CELL * ATLAS_COLS, H = CELL * ATLAS_ROWS;
   const out = new Uint8Array(W * H);
-  g.textAlign = 'center';
-  g.textBaseline = 'alphabetic';
   const inside = new Float64Array(CELL * CELL), outside = new Float64Array(CELL * CELL);
   for (let n = 0; n <= 26; n++) {
     g.clearRect(0, 0, CELL, CELL);
-    g.font = `700 ${n > 9 ? 58 : 78}px ${font}`;
-    const m = g.measureText(String(n));
-    g.fillText(String(n), CELL / 2, CELL / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    digits(g, n);
     const px = g.getImageData(0, 0, CELL, CELL).data;
     for (let i = 0; i < CELL * CELL; i++) {
       const a = px[i * 4 + 3]! / 255;
