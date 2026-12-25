@@ -5,26 +5,34 @@
   "description": "3D minesweeper you can always solve by logic",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "dev": "concurrently -k -n game,server \"vite\" \"npm:server\"",
+    "build": "tsc --noEmit && tsc -p server && vite build",
+    "preview": "node scripts/preview.mjs",
+    "typecheck": "tsc --noEmit && tsc -p server",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "server": "npm run db && wrangler dev --port 8787 --persist-to .wrangler/dev",
+    "db": "wrangler d1 execute determine --local --persist-to .wrangler/dev --file server/schema.sql",
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@preact/signals": "^2.12.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "preact": "^11.3.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
+    "concurrently": "^10.1.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.172.1"
   }
 }

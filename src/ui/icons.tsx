@@ -13,6 +13,8 @@ const paths: Record<string, JSX.Element> = {
   back: <path d="M10 3v5h5a6 6 0 0 1 0 13H6v-3.5h9a2.5 2.5 0 0 0 0-6h-5v5L2.5 9.8z" />,
   sound: <><path d="M2 8.5h5L13 3v18l-6-5.5H2z" /><path d="m15.5 8 1.8-1.8a8 8 0 0 1 0 11.6L15.5 16a5.5 5.5 0 0 0 0-8z" /></>,
   mute: <><path d="M2 8.5h5L13 3v18l-6-5.5H2z" /><path d="m15 9.5 1.5-1.5 2 2 2-2L22 9.5l-2 2.5 2 2.5-1.5 1.5-2-2-2 2-1.5-1.5 2-2.5z" /></>,
+  race: <><path d="M4 2h3v20H4z" /><path d="M7 3h5v4H7zM12 7h5v4h-5zM17 3h4v4h-4zM7 11h5v4H7zM17 11h4v4h-4z" class="red" /><path d="M12 3h5v4h-5zM7 7h5v4H7zM17 7h4v4h-4zM12 11h5v4h-5z" opacity=".35" /></>,
+  lock: <path d="M5 10h2V7a5 5 0 0 1 10 0v3h2v11H5zM10 10h4V7a2 2 0 0 0-4 0z" />,
   chart: <path d="M3 13h4.5v8H3zM9.8 3h4.5v18H9.8zM16.5 8H21v13h-4.5z" />,
   dials: <path d="M4 3h3v7h2v4H2v-4h2zM4 16h3v5H4zM10.5 3h3v11h2v4h-7v-4h2zM10.5 20h3v1.5h-3zM17 3h3v2h2v4h-7V5h2zM17 11h3v10h-3z" />,
 };

@@ -7,3 +7,7 @@ playwright-report
 *.log
 
 .shots
+
+# Local server: its data and its secrets
+.wrangler
+.dev.vars

@@ -12,7 +12,7 @@ import { ATLAS_COLS, ATLAS_ROWS, numberAtlas } from './glyphs';
 import { Particles } from './particles';
 import { Rig, type Pad } from './rig';
 import { LIFT, cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, roomFrag, roomVert } from './shaders';
-import type { Theme } from './themes';
+import { CUBES, type CubeId, type Theme } from './themes';
 
 export const CUBE = 0.92;
 const SPECK = 0.15;
@@ -141,7 +141,7 @@ export class Stage {
       uSunPower: { value: 1 }, uAmbient: { value: 0.5 }, uRimPower: { value: 0.3 },
       uWin: { value: 0 }, uFlash: { value: 0 },
       uPulse: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPulseFade: { value: [0, 0, 0] },
-      uMine: { value: new Color() }, uFace: { value: this.faceColor },
+      uMine: { value: new Color() }, uFace: { value: this.faceColor }, uStyle: { value: 0 },
       uAtlas: { value: numberAtlas(font) }, uGrid: { value: new Vector2(ATLAS_COLS, ATLAS_ROWS) },
       uColors: { value: Array.from({ length: 9 }, () => new Color()) }, uHalo: { value: new Color() }, uMono: { value: 0 },
       uSize: { value: SIZE },
@@ -179,6 +179,19 @@ export class Stage {
     this.u.uFog!.value = t.fog;
     this.u.uRoom!.value = t.surface;
     this.particles.smokeColor.set(t.smoke);
+    this.setCubes(this.material);
+  }
+  private material: CubeId = 'keys';
+  /** The material tints the cubes but keeps them as light or dark as the theme wants, so numbers stay readable. */
+  setCubes(id: CubeId) {
+    this.material = id;
+    this.cubeColor.set(this.theme.cube);
+    const tint = { keys: null, crate: [1.42, 0.92, 0.46], steel: [0.93, 1, 1.08], ice: [0.72, 1.05, 1.3] }[id];
+    if (tint) {
+      const { r, g, b } = this.cubeColor, l = r * 0.2126 + g * 0.7152 + b * 0.0722;
+      this.cubeColor.setRGB(Math.min(1, l * tint[0]!), Math.min(1, l * tint[1]!), Math.min(1, l * tint[2]!));
+    }
+    this.u.uStyle!.value = CUBES.indexOf(id);
     this.wake();
   }
   setReducedMotion(on: boolean) { this.reducedMotion = this.rig.reduced = this.particles.still = on; }

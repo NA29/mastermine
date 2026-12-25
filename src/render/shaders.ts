@@ -67,6 +67,7 @@ export const cubeFrag = /* glsl */ `
   flat in vec3 vCell;
   uniform vec3 uCube, uShade, uSun, uRim, uFlag, uFlagInk, uGlow, uSafe, uDanger;
   uniform vec3 uMine, uFace;
+  uniform int uStyle; // 0 keys, 1 crate, 2 steel, 3 ice
   uniform float uSunPower, uAmbient, uRimPower, uWin;
   uniform vec4 uPulse[3]; // centre, radius
   uniform float uPulseFade[3];
@@ -97,6 +98,38 @@ export const cubeFrag = /* glsl */ `
     return min(glasses, grin);
   }
 
+  float line(float d, float half_) { float w = fwidth(d); return 1.0 - smoothstep(half_ - w, half_ + w, abs(d)); }
+  float noise(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  // How light each spot of the material is, around 1, and how much it shines.
+  vec2 material(vec2 p, float id) {
+    vec2 a = abs(p);
+    float m = max(a.x, a.y);
+    if (uStyle == 1) {
+      // Boards nailed inside a frame, with one brace across.
+      float grain = 0.95 + 0.07 * sin(p.y * 90.0 + sin(p.x * 9.0 + id * 6.0) * 2.0);
+      float boards = max(line(p.y + 0.105, 0.007), line(p.y - 0.105, 0.007));
+      float c = (p.x + p.y) * 0.707, brace = step(abs(c), 0.075), frame = step(0.315, m);
+      float k = mix(grain * 0.84 * (1.0 - 0.4 * boards), grain * 1.02, brace);
+      k *= 1.0 - 0.45 * line(abs(c) - 0.075, 0.008) * (1.0 - frame);
+      k = mix(k, 1.1 * (0.96 + 0.05 * sin((a.x > a.y ? p.x : p.y) * 80.0)), frame);
+      return vec2(k * (1.0 - 0.5 * line(m - 0.315, 0.009)), 0.25);
+    }
+    if (uStyle == 2) {
+      // Brushed plate, a pressed edge and four rivets.
+      float brush = 0.97 + 0.05 * (noise(vec2(floor(p.y * 150.0), id)) + noise(vec2(floor(p.y * 47.0), id + 3.0)) - 1.0);
+      vec2 r = a - 0.3;
+      float rivet = length(r);
+      float k = brush * (1.0 - 0.32 * line(m - 0.375, 0.008));
+      k *= 1.0 - 0.45 * line(rivet - 0.046, 0.008);
+      return vec2(k + 0.18 * (1.0 - smoothstep(0.03, 0.045, rivet)) * (0.5 + (p.y - sign(p.y) * 0.3) * 9.0), 2.4);
+    }
+    // Clear at the rim, clouded inside, with a crack or two.
+    float c1 = p.x * 0.8 + p.y * 0.35 + 0.05 * sin(p.y * 17.0 + id * 9.0) + (id - 0.5) * 0.35;
+    float c2 = p.y * 0.9 - p.x * 0.4 + 0.04 * sin(p.x * 21.0 + id * 5.0) - (id - 0.5) * 0.3;
+    float crack = max(line(c1, 0.005) * step(p.y, 0.12), line(c2, 0.004) * step(c1, 0.0));
+    return vec2(0.9 + 0.16 * smoothstep(0.1, 0.44, m) + 0.25 * crack, 2.0);
+  }
+
   void main() {
     vec3 N = normalize(vN);
     vec3 V = normalize(cameraPosition - vWorld);
@@ -109,6 +142,12 @@ export const cubeFrag = /* glsl */ `
 
     vec3 base = uCube * (1.0 + (vLook.w - 0.5) * 0.035);
     vec3 shade = uShade;
+    float shine = 1.0;
+    if (uStyle > 0) {
+      vec2 k = material(faceUv(vLocal), vLook.w);
+      base *= mix(k.x, 1.0, flagAmt);
+      shine = k.y;
+    }
     if (flagAmt > 0.001) {
       vec3 paint = mix(uFlag, uFace, cool);
       base = mix(base, paint, flagAmt);
@@ -130,7 +169,7 @@ export const cubeFrag = /* glsl */ `
     col += base * uSun * uSunPower * wrap * sh;
 
     vec3 H = normalize(uLight + V);
-    col += uSun * pow(max(dot(N, H), 0.0), 26.0) * 0.2 * sh;
+    col += uSun * pow(max(dot(N, H), 0.0), 26.0) * 0.2 * sh * shine;
     float fres = pow(1.0 - max(dot(N, V), 0.0), 3.2);
     col += uRim * fres * uRimPower * mix(0.35, 1.0, ao);
 
@@ -361,7 +400,7 @@ export const roomFrag = /* glsl */ `
   uniform mat4 uInvProj, uCamWorld;
   uniform vec3 uTop, uWall, uFloor, uJoint, uSun;
   uniform float uJointAlpha, uWin, uFlash;
-  uniform int uRoom; // 0 tiles, 1 cloth, 2 warning tape along the floor, 3 one lamp
+  uniform int uRoom; // 0 tiles, 1 cloth, 2 warning tape along the floor, 3 one lamp, 4 squared paper, 5 radar
   void main() {
     vec4 e = uInvProj * vec4(vNdc, 1.0, 1.0);
     vec3 dir = mat3(uCamWorld) * normalize(e.xyz / e.w);
@@ -388,6 +427,21 @@ export const roomFrag = /* glsl */ `
       float nap = fract(sin(dot(n, vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(floor(uv * vec2(90.0, 700.0)), vec2(39.346, 11.135))) * 24634.6345);
       col *= 0.955 + 0.045 * nap;
       line = 0.0;
+    }
+    if (uRoom == 4) {
+      // Five small squares to a big one.
+      vec2 s = c * 5.0, sw = max(fwidth(s), vec2(1e-4)), sf = abs(fract(s - 0.5) - 0.5) / sw;
+      line = max(line, 0.34 * (1.0 - smoothstep(0.5, 1.3, min(sf.x, sf.y))) * (1.0 - smoothstep(0.2, 0.5, max(sw.x, sw.y))));
+    }
+    if (uRoom == 5) {
+      // Range rings and bearings below, nothing but a faint grid elsewhere.
+      line *= 0.3;
+      if (a.y == m) {
+        float r = length(uv) * 6.0, rw = max(fwidth(r), 1e-4);
+        float ring = 1.0 - smoothstep(0.7, 1.7, abs(fract(r - 0.5) - 0.5) / rw);
+        float t = min(min(abs(uv.x), abs(uv.y)), min(abs(uv.x - uv.y), abs(uv.x + uv.y)) * 0.707) * 6.0;
+        line = max(ring, 0.6 * (1.0 - smoothstep(0.7, 1.7, t / max(fwidth(t), 1e-4)))) * step(r, 6.0);
+      }
     }
     col = mix(col, uJoint, line * uJointAlpha);
     // Night: the lights are off but for one lamp above the block.

@@ -1,17 +1,22 @@
 import { computed, effect, signal } from '@preact/signals';
 import { sound } from '../audio/sound';
-import { FLAGGED, Game, HIDDEN, OPEN, type BoardSpec, type Move } from '../core/game';
-import { hint as findHint, type Hint } from '../core/hint';
+import type { Challenge } from '../core/challenge';
+import { FLAGGED, Game, HIDDEN, OPEN, type BoardSpec } from '../core/game';
+import { explain, hint as findHint, type Hint } from '../core/hint';
 import { MISSIONS, daily, dayKey, levelSpec, type LevelId } from '../core/levels';
+import { ACTS, MAX_STEPS, apply, rating, type Act, type Step } from '../core/replay';
 import { freshSeed } from '../core/rng';
-import { SHAPE_NAMES, type ShapeId } from '../core/topology';
+import type { ShapeId } from '../core/topology';
+import { guess, speak, t, type Lang } from '../i18n';
 import type { Stage } from '../render/stage';
-import { THEMES, type ThemeId } from '../render/themes';
+import { THEMES, type CubeId, type ThemeId } from '../render/themes';
 import { layOut } from './layout';
-import { onStorage, readLog, readRun, readSettings, readText, write, type Entry, type LastGame, type RunKind, type SavedRun, type Settings } from './store';
+import { addUp } from './log';
+import { EMPTY_LOG, onStorage, readLog, readOthers, readRun, readSettings, readText, write, type Entry, type LastGame, type RunKind, type SavedRun, type Settings } from './store';
 import { TUTORIAL, TUTORIAL_START, tutorialGoal, type Lesson } from './tutorial';
+import { earned, newly, type RewardId } from './unlocks';
 
-export type Panel = null | 'new' | 'missions' | 'stats' | 'settings' | 'help' | 'pause';
+export type Panel = null | 'new' | 'missions' | 'stats' | 'settings' | 'help' | 'pause' | 'daily' | 'challenge' | 'race' | 'privacy';
 export type Tool = 'open' | 'mark';
 
 export interface Result {
@@ -22,6 +27,9 @@ export interface Result {
   assisted: boolean;
   stars: number;
   cause: 'opened' | 'misdefused' | null;
+  /** Fewest clicks that clear the block, and the moves it took. Null for a loss, or when moves are missing. */
+  sums: { fewest: number; moves: number; thrift: number; speed: number } | null;
+  unlocked: RewardId[];
 }
 
 const matches = (q: string) => {
@@ -34,11 +42,16 @@ const prefersCalm = matches('(prefers-reduced-motion: reduce)');
 export const coarse = matches('(pointer: coarse)');
 
 export const settings = signal<Settings>(readSettings());
-export const log = signal(readLog());
+/** What was played on this device, and what other devices of the same player have sent. */
+export const own = signal(readLog());
+export const others = signal(readOthers());
+export const log = computed(() => (others.value.length ? addUp([own.value, ...others.value]) : own.value));
 export const themeId = computed<ThemeId>(() => {
-  const t = settings.value.theme;
-  return t !== 'auto' ? t : prefersDark.value ? 'night' : 'classic';
+  const id = settings.value.theme;
+  return id !== 'auto' && earned(`theme:${id}`, log.value) ? id : prefersDark.value ? 'night' : 'classic';
 });
+export const cubeId = computed<CubeId>(() => (earned(`cubes:${settings.value.cubes}`, log.value) ? settings.value.cubes : 'keys'));
+export const language = computed<Lang>(() => (settings.value.lang === 'auto' ? guess() : settings.value.lang));
 export const calm = computed(() => settings.value.motion === 'reduced' || (settings.value.motion === 'auto' && prefersCalm.value));
 export const set = <K extends keyof Settings>(k: K, v: Settings[K]) => {
   settings.value = { ...settings.value, [k]: v };
@@ -53,9 +66,17 @@ export const progress = signal(0);
 export const seconds = signal(0);
 export const status = signal<Game['status']>('ready');
 export const spec = signal<BoardSpec | null>(null);
-export const run = signal<RunKind>({ kind: 'free', key: '', label: '' });
+export const run = signal<RunKind>({ kind: 'free', key: '' });
 export const hint = signal<Hint | null>(null);
 export const result = signal<Result | null>(null);
+/** Whether a lost game could have gone otherwise, once the player asks. */
+export const verdict = signal<Hint | null>(null);
+/** Seconds behind the best win on this kind of block, negative when ahead. Null when there is nothing to compare. */
+export const gap = signal<number | null>(null);
+/** A challenge that came in through a link and has not been taken up yet. */
+export const challenge = signal<Challenge | null>(null);
+/** In a race: when the board may be touched again after a mine, by Date.now(). */
+export const penalty = signal(0);
 export const toast = signal<{ text: string; id: number } | null>(null);
 /** The unfinished board the current one replaced, for as long as it can still be brought back. */
 export const shelf = signal<SavedRun | null>(null);
@@ -94,9 +115,12 @@ export const formatTime = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 };
 
+/** The name a finished game is counted under. */
+export const entryKey = (r: RunKind) => (r.kind === 'free' ? r.key : r.kind === 'mission' ? `mission ${r.id}` : r.kind);
+
 type Slot = 'run' | 'run-daily';
-/** Where a game of this kind is kept. The lesson is not kept at all. */
-const slotOf = (r: RunKind): Slot | null => (r.kind === 'tutorial' ? null : r.kind === 'daily' ? 'run-daily' : 'run');
+/** Where a game of this kind is kept. Lessons and races are not kept at all. */
+const slotOf = (r: RunKind): Slot | null => (r.kind === 'tutorial' || r.kind === 'race' ? null : r.kind === 'daily' ? 'run-daily' : 'run');
 
 /** Owns the current run: turns player intent into rules, and rules into pictures and sound. */
 class Session {
@@ -111,6 +135,17 @@ class Session {
   private resultTimer = 0;
   private lessonStep = 0;
   private shelfTimer = 0;
+  /** Every move since the first cube opened, so a game can be checked, compared and sent to somebody. */
+  steps: Step[] | null = [];
+  /** When the first cube opened. */
+  private began = 0;
+  origin: SavedRun['origin'];
+  private fewest = 0;
+  private pace: number[] = [];
+  private bestPace: number[] | undefined;
+  private left: number | undefined;
+  /** What the online parts want to hear about. */
+  readonly on = { step: [] as ((s: Step) => void)[], end: [] as ((r: Result) => void)[], begin: [] as (() => void)[], count: [] as ((what: 'start' | 'won' | 'lost' | 'left' | 'back', tenth: number) => void)[] };
   /** What this tab last put in or took from the current game's slot. Anything else there is another tab's. */
   private mine: string | null = null;
 
@@ -130,17 +165,21 @@ class Session {
       }
     };
     effect(() => stage.setTheme(THEMES[themeId.value]));
+    effect(() => stage.setCubes(cubeId.value));
+    effect(() => void speak(language.value));
     effect(() => { stage.setReducedMotion(calm.value); });
     effect(() => stage.setPlainNumbers(settings.value.plainNumbers));
     effect(() => { sound.setVolume(settings.value.volume); });
     document.addEventListener('visibilitychange', () => {
       sound.suspend(document.hidden);
-      if (document.hidden) this.persist(true);
+      if (document.hidden) this.away();
+      else this.back();
     });
-    addEventListener('pagehide', () => this.persist(true));
+    addEventListener('pagehide', () => this.away());
     // Another tab may have finished or saved something.
     onStorage((key) => {
-      if (key === 'log') log.value = readLog();
+      if (key === 'log') own.value = readLog();
+      else if (key === 'others') others.value = readOthers();
       else if (key === 'run') saved.value = readRun('run');
       else if (key === 'run-daily') savedDaily.value = readRun('run-daily');
       else if (key === 'settings') settings.value = readSettings();
@@ -156,7 +195,7 @@ class Session {
   /** The block on the title screen plays itself, by the same logic the hints use. */
   demo() {
     const s: BoardSpec = { shape: 'block', dims: [5, 5, 5], mines: 11, mode: 'classic', seed: freshSeed(), noGuess: true };
-    this.load(new Game(s), { kind: 'free', key: 'demo', label: '' }, 0);
+    this.load(new Game(s), { kind: 'free', key: 'demo' }, 0);
     const { cells } = this.game.topo, start = cells[Math.floor(Math.random() * cells.length)]!;
     const token = this.token;
     const later = (ms: number, f: () => void) => setTimeout(() => { if (token === this.token) f(); }, ms);
@@ -176,7 +215,7 @@ class Session {
     screen.value = 'title';
   }
 
-  private load(game: Game, kind: RunKind, secs: number, hints = 0, rewinds = 0) {
+  private load(game: Game, kind: RunKind, secs: number, from?: SavedRun) {
     this.token++;
     clearTimeout(this.resultTimer);
     this.waiting = null;
@@ -186,12 +225,23 @@ class Session {
     if (slotOf(kind)) this.mine = readText(slotOf(kind)!);
     this.game = game;
     this.placing = false;
-    this.rewinds = rewinds;
-    this.logged = { seconds: 0, cubes: 0 };
+    this.rewinds = from?.rewinds ?? 0;
+    this.logged = from?.logged ?? { seconds: 0, cubes: 0 };
+    // A game from before moves were recorded can be finished, but not measured.
+    this.steps = !from ? [] : from.steps ? [...from.steps] : null;
+    this.began = from?.began ?? 0;
+    this.origin = from?.origin;
+    this.fewest = from?.fewest ?? 0;
+    this.pace = [...(from?.pace ?? [])];
+    this.bestPace = log.value.entries[entryKey(kind)]?.pace;
+    this.left = from?.left;
+    gap.value = null;
+    penalty.value = 0;
+    verdict.value = null;
     run.value = kind;
     spec.value = game.spec;
     seconds.value = secs;
-    hintsUsed.value = hints;
+    hintsUsed.value = from?.hints ?? 0;
     hint.value = null;
     result.value = null;
     lesson.value = null;
@@ -214,6 +264,7 @@ class Session {
     const left = !slot ? null : here ? this.snapshot() : (slot === 'run' ? saved : savedDaily).value;
     toast.value = null;
     this.load(new Game(s), kind, 0);
+    for (const f of this.on.begin) f();
     // Yesterday's daily is over. Nobody misses it.
     if (left && (left.run.kind !== 'daily' || left.run.day === today.value)) shelf.value = left;
     screen.value = 'play';
@@ -230,8 +281,7 @@ class Session {
       : levelSpec(level, shape, mode, seed, noGuess);
     write('last', { level, shape, mode, dims: s.dims, mines: s.mines } satisfies Record<keyof LastGame, unknown>);
     const key = level === 'custom' ? `custom ${shape} ${s.dims.join('x')} ${s.mines} ${mode}` : `${level} ${shape} ${mode}`;
-    const label = `${level === 'custom' ? s.dims.join('×') : { easy: 'Easy', medium: 'Medium', hard: 'Hard' }[level]} ${SHAPE_NAMES[shape].toLowerCase()}${mode === 'sweep' ? ', defuse' : ''}`;
-    this.begin(s, { kind: 'free', key, label });
+    this.begin(s, { kind: 'free', key });
   }
 
   mission(id: number) {
@@ -243,6 +293,33 @@ class Session {
     today.value = dayKey();
     const d = daily(today.value);
     this.begin(d.spec, { kind: 'daily', day: d.day }, d.start);
+  }
+  /** Somebody's exact board. */
+  challenge(c: Challenge) {
+    challenge.value = null;
+    this.begin(c.spec, { kind: 'challenge', seconds: c.seconds, name: c.name, start: c.start }, c.start);
+  }
+  /** The board of a race, with the mines the server laid. */
+  race(s: BoardSpec, start: number, mines: readonly number[], steps: readonly Step[] = [], began = Date.now()) {
+    this.leave();
+    const g = new Game(s);
+    toast.value = null;
+    this.load(g, { kind: 'race' }, 0);
+    screen.value = 'play';
+    panel.value = null;
+    this.stage.rig.drift = 0;
+    this.stage.rig.resetView();
+    this.origin = { spec: s, start };
+    g.place(mines, true);
+    this.fewest = rating(g.topo, mines, s.mode);
+    this.began = began;
+    this.steps = [];
+    if (!steps.length) return this.commit('open', start);
+    // Coming back to a race under way: catch up without the show.
+    for (const [, a, cell] of steps) { apply(g, ACTS[a]!, cell); if (g.status === 'lost') g.rewind(); }
+    this.steps = [...steps];
+    this.stage.setGame(g);
+    this.sync();
   }
   tutorial() {
     this.begin(TUTORIAL.spec, { kind: 'tutorial' });
@@ -256,6 +333,8 @@ class Session {
     if (r.kind === 'daily') this.daily(true);
     else if (r.kind === 'tutorial') this.tutorial();
     else if (r.kind === 'mission') this.mission(r.id);
+    else if (r.kind === 'race') say(t('raceBusy'));
+    else if (r.kind === 'challenge') this.begin(this.origin?.spec ?? this.game.spec, r, r.start);
     else this.begin({ ...this.game.spec, seed: freshSeed(), noGuess: settings.value.noGuess }, r);
   }
 
@@ -272,15 +351,15 @@ class Session {
     if (!s) return;
     try {
       const g = Game.load(s.game);
-      this.load(g, s.run, s.seconds, s.hints, s.rewinds);
-      if (s.logged) this.logged = s.logged;
+      this.load(g, s.run, s.seconds, s);
       this.stage.rig.drift = 0;
       this.stage.rig.resetView();
       screen.value = 'play';
       panel.value = null;
+      this.back();
     } catch {
       this.put(slotOf(s.run)!, null);
-      say('That game could not be restored.');
+      say(t('sayBroken'));
     }
   }
 
@@ -308,10 +387,25 @@ class Session {
   private leave() {
     if (screen.value !== 'play') return;
     if (this.game.over) this.forget();
-    else this.persist(true);
+    else this.away();
   }
+  /** The player may not return, so the game counts as left from here on. Until they do. */
+  private away() {
+    if (screen.value === 'play' && this.game.status === 'playing' && this.left === undefined) {
+      this.left = Math.floor(progress.value * 10);
+      this.count('left', this.left);
+    }
+    this.persist(true);
+  }
+  private back() {
+    if (screen.value !== 'play' || this.left === undefined) return;
+    this.count('back', this.left);
+    this.left = undefined;
+  }
+  private count(what: 'start' | 'won' | 'lost' | 'left' | 'back', tenth = 0) { for (const f of this.on.count) f(what, Math.min(9, tenth)); }
   private snapshot(): SavedRun {
-    return { run: run.value, game: this.game.save(), seconds: seconds.value, hints: hintsUsed.value, rewinds: this.rewinds, logged: this.logged };
+    return { run: run.value, game: this.game.save(), seconds: seconds.value, hints: hintsUsed.value, rewinds: this.rewinds, logged: this.logged,
+      ...(this.steps && this.origin && { steps: this.steps, began: this.began, origin: this.origin, fewest: this.fewest, pace: this.pace }), ...(this.left !== undefined && { left: this.left }) };
   }
   /** passive: nothing was played, so do not write over what another tab has saved since. */
   persist(passive = false) {
@@ -327,7 +421,7 @@ class Session {
   // ---------------------------------------------------------------- playing
 
   get canAct() {
-    return screen.value === 'play' && !panel.value && !this.placing && !this.game.over && !blind.value;
+    return screen.value === 'play' && !panel.value && !this.placing && !this.game.over && !blind.value && !penalty.value;
   }
 
   /** Click, tap or Space. viaTool: obey the chosen tool. */
@@ -339,7 +433,7 @@ class Session {
     if (i < 0) { this.ask(-1); this.unfocus(); this.clearHint(); return; }
     const s = this.game.state[i]!;
     if (s === OPEN) {
-      if (this.game.canChord(i)) return this.commit(this.game.chord(i), i);
+      if (this.game.canChord(i)) return this.commit('chord', i);
       // Clicks meant for a cube land on numbers all the time. That must not move the view.
       return this.stage.focus >= 0 || settings.value.zoomNumbers ? this.isolate(i) : this.ask(i);
     }
@@ -347,9 +441,9 @@ class Session {
     if (viaTool && tool.value === 'mark') return this.secondary(i);
     // Nobody means to open the cube a hint has just called a mine.
     if (s === HIDDEN && hint.value?.kind === 'mine' && hint.value.cells.includes(i)) return this.secondary(i);
-    if (s === FLAGGED) { sound.deny(); say('Flagged. Remove the flag to open it.'); return; }
+    if (s === FLAGGED) { sound.deny(); say(t('sayFlagged')); return; }
     if (!this.game.placed) return void this.first(i);
-    this.commit(this.game.open(i), i);
+    this.commit('open', i);
   }
 
   /** Right click, two-finger click, hold or F. */
@@ -357,12 +451,12 @@ class Session {
     if (!this.canAct || i < 0 || this.offScript(i)) return;
     const g = this.game;
     if (g.state[i] === OPEN) {
-      if (g.canMarkAll(i)) return this.commit(g.markAll(i), i);
+      if (g.canMarkAll(i)) return this.commit('markAll', i);
       return this.stage.focus >= 0 || pointer.value === 'touch' ? this.isolate(i) : this.ask(i);
     }
     if (this.stage.justBack(i)) return;
-    if (g.spec.mode === 'sweep' && !g.placed) { say('Open a cube first.'); sound.deny(); return; }
-    this.commit(g.mark(i), i);
+    if (g.spec.mode === 'sweep' && !g.placed) { say(t('sayOpenFirst')); sound.deny(); return; }
+    this.commit('mark', i);
     if (g.spec.mode === 'classic') this.buzz(12);
   }
 
@@ -372,12 +466,12 @@ class Session {
     if (run.value.kind === 'tutorial' && l?.strict && i >= 0 && !hint.value) {
       if (tutorialGoal(l, this.game)?.because.includes(i)) return false;
       sound.deny();
-      say(`${pointer.value === 'touch' ? 'Tap' : 'Click'} the highlighted number.`);
+      say(t(pointer.value === 'touch' ? 'sayTapNumber' : 'sayClickNumber'));
       return true;
     }
     if (run.value.kind !== 'tutorial' || this.game.placed || i < 0 || i === TUTORIAL_START) return false;
     sound.deny();
-    say(lesson.value?.goal ? 'Start with the glowing cube.' : 'Turn the block first.');
+    say(t(lesson.value?.goal ? 'sayGlowing' : 'sayTurn'));
     return true;
   }
 
@@ -385,7 +479,8 @@ class Session {
     this.placing = true;
     const token = this.token;
     this.stage.press(i);
-    const slow = setTimeout(() => { if (token === this.token) say('Finding a board you can solve...'); }, 500);
+    const slow = setTimeout(() => { if (token === this.token) say(t('sayFinding')); }, 500);
+    this.origin = { spec: this.game.spec, start: i };
     const l = await layOut(this.game.spec, i);
     clearTimeout(slow);
     if (token !== this.token) return;
@@ -393,19 +488,36 @@ class Session {
     this.stage.press(-1);
     const out = this.game.spec.mines - l.mines.length;
     this.game.place(l.mines, l.proven);
+    this.fewest = rating(this.game.topo, l.mines, this.game.spec.mode);
+    this.began = Date.now();
     this.lastTick = performance.now();
     spec.value = this.game.spec;
-    if (out) say(`Took out ${out} ${out === 1 ? 'mine' : 'mines'}, so you never have to guess.`);
-    this.commit(this.game.open(i), i);
+    if (out) say(t('sayTookOut', { n: out }));
+    this.commit('open', i);
+    this.count('start');
     if (spoken.value) this.tell(i);
   }
 
-  private commit(move: Move, i: number) {
+  /** Moves before the first cube, which can only be flags, count as made at the start. */
+  private record(act: Act, cell: number) {
+    if (!this.steps) return;
+    const last = this.steps.at(-1)?.[0] ?? 0;
+    const s: Step = [this.began ? Math.max(last, Date.now() - this.began) : 0, ACTS.indexOf(act), cell];
+    this.steps.push(s);
+    if (this.steps.length > MAX_STEPS) this.steps = null;
+    for (const f of this.on.step) f(s);
+  }
+  private get moves() { return this.steps?.filter(([, a]) => a < ACTS.indexOf('rewind')).length ?? 0; }
+
+  private commit(act: Act, i: number) {
+    const move = apply(this.game, act, i);
     if (!move.length) return;
+    this.record(act, i);
     this.ask(-1);
     this.clearHint();
     this.stage.play(move, i);
     this.sync();
+    this.keepPace();
     if (this.stage.focus >= 0) {
       const f = this.stage.focus;
       const left = this.game.topo.neighbors[f]!.some((n) => this.game.state[n] === HIDDEN);
@@ -413,8 +525,31 @@ class Session {
     }
     const end = move.at(-1)!;
     if (end.t === 'won') this.finish(true, null);
-    else if (end.t === 'boom') this.finish(false, end.cause);
+    else if (end.t === 'boom') { if (run.value.kind === 'race') this.sitOut(); else this.finish(false, end.cause); }
     else { this.persist(); this.teach(); }
+  }
+
+  /** Note when each twentieth of the block was reached, and how that compares with the best win. */
+  private keepPace() {
+    if (!this.game.placed || !this.steps) return;
+    const at = Math.min(20, Math.floor(progress.value * 20 + 1e-6));
+    if (at <= this.pace.length) return;
+    while (this.pace.length < at) this.pace.push(Math.round(seconds.value * 10) / 10);
+    if (this.bestPace && at < 20 && !hintsUsed.value && !this.rewinds) gap.value = seconds.value - this.bestPace[at - 1]!;
+  }
+
+  /** A mine in a race costs ten seconds. Then the move is taken back and play goes on. */
+  private sitOut() {
+    const token = this.token;
+    penalty.value = Date.now() + 10_000;
+    setTimeout(() => {
+      if (token !== this.token) return;
+      penalty.value = 0;
+      this.game.rewind();
+      this.stage.recover();
+      sound.home();
+      this.sync();
+    }, 10_000);
   }
 
   private askTimer = 0;
@@ -455,11 +590,11 @@ class Session {
   // ---------------------------------------------------------------- help
 
   askHint() {
-    if (!this.canAct) return;
-    if (!this.game.placed) { say('Any cube is safe to start with.'); return; }
+    if (!this.canAct || run.value.kind === 'race') return;
+    if (!this.game.placed) { say(t('sayAnySafe')); return; }
     this.unfocus();
     const h = findHint(this.game);
-    if (h.kind !== 'none') hintsUsed.value++;
+    if (h.kind !== 'none') { hintsUsed.value++; this.record('hint', -1); gap.value = null; }
     hint.value = h;
     this.stage.setHint(h.cells, h.because, h.kind === 'safe' || h.kind === 'wrong-flag' ? 'safe' : 'danger');
     this.stage.revealHint();
@@ -473,8 +608,25 @@ class Session {
     return true;
   }
 
+  /** After a loss: was there a way to know? Shows the numbers that say so. */
+  couldI() {
+    const before = this.game.saveBefore();
+    if (!before || revealed.value || verdict.value) return;
+    const last = this.steps?.at(-1);
+    const g = Game.load(before);
+    const h = explain(g, this.game.detonated, last && ACTS[last[1]] === 'chord' ? last[2] : -1);
+    verdict.value = h;
+    if (h.kind === 'none') return;
+    this.stage.setHint(h.cells, h.because, h.kind === 'mine' ? 'danger' : 'safe');
+    this.stage.revealHint();
+    sound.ping();
+  }
+
   rewind() {
-    if (revealed.value || !this.game.rewind()) return;
+    if (revealed.value || run.value.kind === 'race' || !this.game.rewind()) return;
+    if (verdict.value) { verdict.value = null; this.stage.setHint([], [], 'plain'); }
+    this.record('rewind', -1);
+    gap.value = null;
     clearTimeout(this.resultTimer);
     this.waiting = null;
     this.rewinds++;
@@ -492,11 +644,11 @@ class Session {
   tell(i: number) {
     if (i < 0) return;
     const g = this.game, [w, h] = g.topo.dims, s = g.state[i];
-    const at = `Column ${(i % w) + 1}, row ${(Math.floor(i / w) % h) + 1}, layer ${Math.floor(i / (w * h)) + 1}`;
-    const closed = g.hiddenAround(i).length;
-    const what = g.over ? (g.status === 'won' ? 'All clear' : 'You hit a mine')
-      : s === FLAGGED ? 'flagged' : s !== OPEN ? 'closed' : !g.values[i] ? 'empty'
-      : `${g.values[i]}, ${closed ? `touches ${closed} closed ${closed === 1 ? 'cube' : 'cubes'}` : 'done'}${g.canChord(i) ? ', ready to open' : ''}`;
+    const at = t('spokenAt', { x: (i % w) + 1, y: (Math.floor(i / w) % h) + 1, z: Math.floor(i / (w * h)) + 1 });
+    const n = g.hiddenAround(i).length, v = g.values[i]!;
+    const what = g.over ? t(g.status === 'won' ? 'allClear' : 'hitMine')
+      : s === FLAGGED ? t('spFlagged') : s !== OPEN ? t('spClosed') : !v ? t('spEmpty')
+      : (n ? t('spTouches', { v, n }) : t('spDone', { v })) + (g.canChord(i) ? t('spReady') : '');
     spoken.value = `${what}. ${at}.`;
   }
 
@@ -504,6 +656,7 @@ class Session {
   showMines() {
     if (this.game.status !== 'lost' || revealed.value) return;
     revealed.value = true;
+    if (verdict.value) this.stage.setHint([], [], 'plain');
     this.forget();
     this.stage.showMines();
   }
@@ -553,7 +706,7 @@ class Session {
   // ---------------------------------------------------------------- ending
 
   private finish(won: boolean, cause: Result['cause']) {
-    const r = run.value, t = seconds.value;
+    const r = run.value, time = seconds.value;
     const assisted = hintsUsed.value > 0 || this.rewinds > 0;
     lesson.value = null;
     focusing.value = false;
@@ -562,10 +715,13 @@ class Session {
     if (!won) { this.stage.setFocus(-1); this.stage.setSpread(0); }
 
     // From storage, not memory: another tab may have added to it.
-    const l = readLog();
-    let best: number | null = null, record = false, stars = 0;
+    const l = readLog(), before = log.value;
+    let best: number | null = null, record = false, stars = 0, unlocked: RewardId[] = [];
+    const moves = this.moves, timed = r.kind !== 'challenge' && r.kind !== 'race';
+    const sums = won && r.kind !== 'tutorial' && this.steps && this.fewest
+      ? { fewest: this.fewest, moves, thrift: this.fewest / Math.max(1, moves), speed: this.fewest / Math.max(1, time) } : null;
     if (r.kind !== 'tutorial') {
-      const key = r.kind === 'free' ? r.key : r.kind === 'daily' ? 'daily' : `mission ${r.id}`;
+      const key = entryKey(r), known = before.entries[key]?.best ?? null;
       const e: Entry = l.entries[key] ?? { played: 0, won: 0, best: null, streak: 0, bestStreak: 0 };
       // A rewound game was already counted when it was lost.
       if (!this.rewinds) e.played++;
@@ -574,32 +730,38 @@ class Session {
         if (!assisted) {
           e.streak++;
           e.bestStreak = Math.max(e.bestStreak, e.streak);
-          record = e.best === null || t < e.best;
-          if (record) e.best = t;
+          record = timed && (known === null || time < known);
+          if (timed && (e.best === null || time < e.best)) { e.best = time; e.pace = this.pace.length === 20 ? this.pace : undefined; }
+          if (sums) { e.speed = Math.max(e.speed ?? 0, sums.speed); e.thrift = Math.max(e.thrift ?? 0, sums.thrift); }
         }
         l.mines += this.game.spec.mines;
       } else e.streak = 0;
-      best = e.best;
+      e.at = Date.now();
+      best = known === null ? e.best : e.best === null ? known : Math.min(known, e.best);
       l.entries[key] = e;
       const cubes = this.game.topo.cells.length - this.game.spec.mines - this.game.safeRemaining;
-      l.seconds += t - this.logged.seconds;
+      l.seconds += time - this.logged.seconds;
       l.cubes += cubes - this.logged.cubes;
-      this.logged = { seconds: t, cubes };
+      this.logged = { seconds: time, cubes };
       if (won && r.kind === 'mission') {
-        stars = assisted ? 1 : t <= MISSIONS[r.id - 1]!.par ? 3 : 2;
+        stars = assisted ? 1 : time <= MISSIONS[r.id - 1]!.par ? 3 : 2;
         l.stars[r.id] = Math.max(l.stars[r.id] ?? 0, stars);
       }
-      if (won && r.kind === 'daily' && (!l.dailies[r.day] || (!assisted && (!l.dailies[r.day]!.clean || t < l.dailies[r.day]!.time))))
-        l.dailies[r.day] = { time: t, clean: !assisted };
-      log.value = l;
+      if (won && r.kind === 'daily' && (!l.dailies[r.day] || (!assisted && (!l.dailies[r.day]!.clean || time < l.dailies[r.day]!.time))))
+        l.dailies[r.day] = { time, clean: !assisted };
+      own.value = l;
       write('log', l);
+      unlocked = newly(before, log.value);
       // Until the player moves on, a loss can be taken back, even after a reload.
-      const before = this.game.saveBefore();
-      if (before) this.put(slotOf(r)!, { ...this.snapshot(), game: before, rewinds: this.rewinds + 1 });
+      const undone = this.game.saveBefore(), slot = slotOf(r);
+      const taken = this.steps && [...this.steps, [this.steps.at(-1)?.[0] ?? 0, ACTS.indexOf('rewind'), -1] as Step];
+      if (undone && slot) this.put(slot, { ...this.snapshot(), game: undone, rewinds: this.rewinds + 1, ...(taken && this.origin && { steps: taken }) });
       else this.forget();
     } else if (won) write('taught', { yes: true });
 
-    const out: Result = { won, seconds: t, best, record: record && !assisted, assisted, stars, cause };
+    this.count(won ? 'won' : 'lost', Math.floor(progress.value * 10));
+    const out: Result = { won, seconds: time, best, record: record && !assisted, assisted, stars, cause, sums, unlocked };
+    for (const f of this.on.end) f(out);
     if (won) setTimeout(() => sound.win(), 500);
     const token = this.token;
     this.waiting = () => { if (token === this.token) result.value = out; };
@@ -616,7 +778,10 @@ class Session {
 
   /** Runs every frame, before the stage draws. */
   tick(now: number) {
-    if (screen.value === 'play' && this.game.status === 'playing' && !panel.value && !document.hidden && !blind.value) {
+    const racing = run.value.kind === 'race' && this.game.status !== 'won';
+    if (screen.value === 'play' && (racing || (this.game.status === 'playing' && !panel.value && !document.hidden && !blind.value))) {
+      // The clock of a race never stops, for anyone.
+      if (run.value.kind === 'race') { seconds.value = (Date.now() - this.began) / 1000; this.lastTick = now; return; }
       // A frame gap longer than a second means the page was asleep, not that the player was thinking.
       seconds.value += Math.min(1000, Math.max(0, now - this.lastTick)) / 1000;
     }
@@ -624,6 +789,14 @@ class Session {
   }
 }
 export const session = new Session();
+
+/** Forget everything played here. What other devices keep is for the account to clear. */
+export function eraseLog() {
+  own.value = structuredClone(EMPTY_LOG);
+  others.value = [];
+  write('log', own.value);
+  write('others', null);
+}
 
 export function dailyStreak(l = log.value): number {
   const d = new Date();

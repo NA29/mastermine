@@ -7,6 +7,12 @@ import * as app from './app/session';
 import { Stage } from './render/stage';
 import { THEMES } from './render/themes';
 import { App } from './ui/App';
+import { decode } from './core/challenge';
+import { speak, t } from './i18n';
+import { startAccount } from './online/account';
+import { outcome, startDaily } from './online/daily';
+import { startPulse } from './online/pulse';
+import * as race from './online/race';
 
 const FONT = '"Archivo Variable", "Helvetica Neue", Arial, sans-serif';
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
@@ -15,12 +21,26 @@ const ui = document.getElementById('ui')!;
 
 function unsupported() {
   document.body.classList.add('unsupported');
-  ui.innerHTML = '<main class="notice"><h1 class="wordmark">determine</h1><p>This game draws in 3D with WebGL 2, and this browser has it turned off or does not have it. Try a current version of Chrome, Safari, Firefox or Edge, with hardware acceleration on.</p></main>';
+  ui.innerHTML = `<main class="notice"><h1 class="wordmark">determine</h1><p>${t('unsupported')}</p></main>`;
+}
+
+/** Links to a challenge or a race carry everything after the #, which browsers never send to a server. */
+function arrive() {
+  const m = /^#(beat|race)=(.+)$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (m[1] === 'race') { app.panel.value = 'race'; race.join(m[2]!); return; }
+  const c = decode(m[2]!);
+  if (!c || c === 'old') return app.say(t(c ? 'oldLink' : 'badLink'));
+  app.challenge.value = c;
+  app.panel.value = 'challenge';
 }
 
 async function boot() {
-  // The numbers on the board are drawn from this font, so it has to be there first.
+  // The numbers on the board are drawn from this font, so it has to be there first. So do the words.
+  const words = Promise.race([speak(app.language.value), new Promise((r) => setTimeout(r, 2500))]);
   await Promise.race([document.fonts.load(`700 78px ${FONT}`, '0123456789'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
+  await words;
   let stage: Stage;
   try { stage = new Stage(canvas, FONT); } catch { return unsupported(); }
 
@@ -43,6 +63,7 @@ async function boot() {
     stage.resize(innerWidth, innerHeight, { top, bottom, left: over ? 0 : Math.min(px('--pad-left'), innerWidth * 0.55) });
   };
   app.session.attach(stage);
+  startDaily(); race.startRace(); startAccount(); startPulse();
   effect(() => {
     const t = THEMES[app.themeId.value];
     document.documentElement.dataset.theme = t.id;
@@ -54,7 +75,8 @@ async function boot() {
     measure();
     setTimeout(measure, 900); // once the menu has slid into place
   });
-  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; void app.status.value; requestAnimationFrame(measure); });
+  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; void app.status.value; void app.verdict.value; void outcome.value; void race.room.value; void app.language.value; requestAnimationFrame(measure); });
+  effect(() => { canvas.setAttribute('aria-label', t('boardLabel')); });
   render(<App />, ui);
   measure();
   addEventListener('resize', measure);
@@ -72,9 +94,11 @@ async function boot() {
   };
   requestAnimationFrame(loop);
   document.body.classList.add('ready');
+  arrive();
+  addEventListener('hashchange', arrive);
 
   // Tests drive the real page, but need to know where cubes are.
-  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { determine: { stage, app, session: app.session } });
+  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { determine: { stage, app, session: app.session, race } });
   if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 void boot();

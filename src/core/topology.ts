@@ -5,11 +5,6 @@ export const SHAPES = [
 ] as const;
 export type ShapeId = (typeof SHAPES)[number];
 
-export const SHAPE_NAMES: Record<ShapeId, string> = {
-  block: 'Block', shell: 'Hollow', sphere: 'Sphere', diamond: 'Diamond', pyramid: 'Pyramid', ring: 'Ring',
-  cross: 'Cross', wave: 'Wave', hourglass: 'Hourglass', stairs: 'Stairs', mushroom: 'Mushroom', arch: 'Arch',
-};
-
 /**
  * Avoid limbs exactly two cubes thick: the pair across them would touch the same cubes, and no logic can
  * tell such twins apart. One thick is fine, three or more is fine.

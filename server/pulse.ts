@@ -1,0 +1,29 @@
+import { COUNTED, COUNT_LEVELS } from '../src/online/wire';
+import { Refuse, body, json, type Env } from './http';
+
+const LANGS = ['en', 'fr', 'es', 'de', 'pt'];
+const has = <T extends string>(list: readonly T[], v: unknown): v is T => list.some((x) => x === v);
+
+/** Add to the day's totals. Only words from fixed lists get in, so nothing personal can. */
+export async function pulse(req: Request, env: Env): Promise<Response> {
+  const b = await body(req, 4000), add = new Map<string, number>();
+  const bump = (...key: [what: string, level: string, detail: string]) => { const k = key.join(' '); add.set(k, (add.get(k) ?? 0) + 1); };
+  if (!Array.isArray(b.games) || b.games.length > 40) throw new Refuse(400, 'shape');
+  for (const g of b.games as Record<string, unknown>[]) {
+    if (!g || !has(COUNTED, g.what) || !has(COUNT_LEVELS, g.level) || !Number.isInteger(g.tenth) || (g.tenth as number) < 0 || (g.tenth as number) > 9) throw new Refuse(400, 'shape');
+    bump(g.what, g.level, g.what === 'start' || g.what === 'won' ? '-' : String(g.tenth));
+  }
+  if (b.visit !== undefined) {
+    const v = b.visit as Record<string, unknown> | null;
+    if (!v || !has(LANGS, v.lang)) throw new Refuse(400, 'shape');
+    bump('visit', '-', v.back ? 'back' : 'new');
+    bump('lang', '-', v.lang);
+    bump('device', '-', v.touch ? 'touch' : 'desk');
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  if (add.size) await env.DB.batch([...add].map(([k, n]) => {
+    const [what, level, detail] = k.split(' ');
+    return env.DB.prepare('INSERT INTO tally VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET n = n + excluded.n').bind(day, what, level, detail, n);
+  }));
+  return json({ ok: true });
+}
