@@ -50,6 +50,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R3.3 Spread pulls the cubes about 2x apart, so every cube can be reached without hiding any.
 - R3.4 Hints name the numbers that justify the move, in words, and put them on a plate. Red only ever means a flag; a hinted mine is a cube in the hint colour with a mine on it.
 - R3.5 Two numbers at full size never cover each other. The one behind fades until it is in the clear.
+- R3.8 Digits are pixel shapes after the original, no taller than a third of a cube, with a hairline and no glow: enough to part them from the room, not enough to notice on a cube.
 - R3.7 A number never changes size, whatever is hovered, hinted or in front of it.
 - R3.6 Whatever a hint or a lesson points at can be seen and clicked from any side.
 
@@ -80,7 +81,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R7.3 Installable, playable offline after first load.
 
 ### R8 Identity
-- R8.1 Everything comes from minesweeper itself: grey keys with cut edges, the blue 1, green 2, red 3 colour
+- R8.1 Everything comes from minesweeper itself: grey square cubes with a flat bevel, the blue 1, green 2, red 3 colour
   code, red seven-segment counters, a yellow face between them that is the new-game button. The face is a cube.
 - R8.2 One rule for the interface: what stands up can be pressed, what lies flat is there to be read.
   On means flagged. Progress is flags. The title menu is a patch of unopened field.

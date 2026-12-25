@@ -8,7 +8,8 @@ Runs in any current browser on a laptop, phone or tablet, installs as an app, an
 ```bash
 npm install
 npm run dev        # play at http://localhost:5173
-npm run build      # static site in dist/, host it anywhere
+npm run build      # the finished site, in dist/
+npm run preview    # that, with leaderboard, races and accounts, at http://localhost:4199
 ```
 
 ## Controls
@@ -30,21 +31,32 @@ move between cubes, `Esc` steps back out of anything. Everything is listed under
 
 - **New game**: easy, medium, hard or custom, twelve shapes, two sets of rules.
   Classic flags mines. Defuse takes them out, and the numbers drop as they go.
-- **Daily**: one board a day, the same for everyone.
+- **Daily**: one board a day, the same for everyone, with a leaderboard for first tries.
+- **Races**: up to four players on the same block, live, from a link.
+- **Challenge links**: send a friend the board you just cleared and the time to beat.
 - **Missions**: 24 blocks with up to three flags each.
 - **No guessing**: every new board is proven solvable by logic from the first cube you open.
-- **Hints that explain themselves**, take-backs, a lesson, four themes, reduced motion, single-colour numbers.
+- **Hints that explain themselves**, take-backs, an answer to "could I have known?" after a loss,
+  a lesson, reduced motion, single-colour numbers.
+- **Themes and cube styles** to earn by playing.
+- **Five languages**: English, French, Spanish, German, Portuguese.
+- **Progress on every device** with a passkey. No email, no password. Optional.
 
 ## How it is built
 
-TypeScript, three.js for WebGL 2, Preact for the interface, Vite. No server, no tracking, no asset files:
-sounds are synthesised and shapes are code.
+TypeScript, three.js for WebGL 2, Preact for the interface, Vite. No asset files: sounds are
+synthesised and shapes are code. One small Cloudflare Worker runs the online parts; everything else works without it.
+It keeps anonymous daily totals and nothing about anybody. How that works, and how to put it online:
+[docs/ONLINE.md](docs/ONLINE.md).
 
     src/core     rules, solver, generator, levels. No DOM.
     src/render   scene, shaders, camera, explosion physics.
     src/app      session, input, saving.
     src/ui       menus and in-game controls.
     src/audio    sound synthesis.
+    src/online   leaderboard, races, accounts, anonymous counts.
+    src/i18n     the words, in five languages.
+    server       the Worker.
 
 [docs/SPEC.md](docs/SPEC.md) has the requirements and the reasoning behind them.
 
@@ -53,7 +65,7 @@ sounds are synthesised and shapes are code.
 ```bash
 npm test                                   # rules, solver against brute force, every level, a year of dailies
 npx playwright install webkit firefox      # once; Chrome itself must be installed
-npm run build && npm run e2e -- --project=chrome --project=webkit --project=firefox --project=phone --project=iphone
+npm run build && npm run e2e -- --project=chrome --project=webkit --project=firefox --project=phone --project=iphone --project=online
 npm run e2e -- --project=perf --workers=1  # frame timing, run alone
 ```
 

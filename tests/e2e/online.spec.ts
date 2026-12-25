@@ -119,6 +119,11 @@ test('the daily ranks one honest try', async ({ page }) => {
   await expect(page.getByText(/^Place \d+ of \d+ today\. Add a name/)).toBeVisible();
   await page.getByRole('button', { name: 'Leaderboard' }).click();
   const box = page.getByRole('textbox', { name: 'Name on the leaderboard' }), mine = page.locator('.ranks [data-you=true]');
+  // Shortcuts stay out of the way of typing.
+  const loud = await page.evaluate(() => window.determine.app.settings.value.volume);
+  await box.click(); await page.keyboard.type('mnfh');
+  expect(await page.evaluate(() => window.determine.app.settings.value.volume)).toBe(loud);
+  await expect(box).toHaveValue('mnfh');
   await box.fill('Hitler'); await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Please pick another name.')).toBeVisible();
   await box.fill('  Mia  <3 '); await page.getByRole('button', { name: 'Save' }).click();
@@ -203,7 +208,9 @@ test('a race: same mines, a costly mistake, a dropped line, one winner, another 
   for (const { page } of [a, b]) await expect.poll(() => app(page, 'status'), { timeout: 12_000 }).toBe('playing');
   expect(await mines(a.page)).toBe(await mines(b.page));
   await expect(a.page.getByRole('button', { name: 'Hint' })).toHaveCount(0);
-  await a.page.keyboard.press('h');
+  // Neither a hint nor another board.
+  await a.page.keyboard.press('h'); await a.page.keyboard.press('n');
+  expect(await app(a.page, 'status')).toBe('playing');
   expect(await app(a.page, 'hint')).toBeNull();
 
   // Bo hits a mine: ten seconds out, then the move is taken back.

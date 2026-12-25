@@ -257,6 +257,8 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       panel.value = 'pause';
       return;
     }
+    // Letters typed into a field are only letters.
+    if (el.matches?.('input:not([type=range]), textarea')) return;
     if (k === 'm') return e.repeat ? undefined : session.mute();
     if (!playing()) return;
     if (k === 'n') return e.repeat ? undefined : session.again();

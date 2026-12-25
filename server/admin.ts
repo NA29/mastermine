@@ -52,6 +52,7 @@ h1 { font-size: 22px; } h2 { font-size: 16px; } h2 + p { color: var(--soft); mar
 section { background: var(--surface); padding: 18px 20px; }
 input, select, button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--soft); padding: 8px 12px; min-height: 40px; }
 button { cursor: pointer; font-weight: 600; }
+p + select { margin-bottom: 12px; }
 form { display: flex; flex-wrap: wrap; gap: 8px; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 16px; } dt { color: var(--soft); } dd { font-size: 30px; font-weight: 650; line-height: 1.15; }
 table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 6px 10px 6px 0; font-weight: 400; vertical-align: middle; } td.n { text-align: right; font-variant-numeric: tabular-nums; } thead th { color: var(--soft); border-bottom: 1px solid var(--grid); } thead th.n { text-align: right; }
@@ -118,8 +119,8 @@ function draw(data) {
   const tenths = (f) => Array.from({ length: 10 }, (_, k) => ({ label: k * 10 + ' to ' + (k + 1) * 10 + '% cleared', tick: k * 10 + '%', value: f(String(k)) }));
   const quit = () => { hole.replaceChildren(columns(tenths((d) => left(pick.value, d)), 'b')); hole2.replaceChildren(columns(tenths((d) => sum('lost', pick.value, d)))); };
   pick.onchange = quit; quit();
-  main.append(card('half', 'Where players leave', 'Unfinished games nobody came back to, by share of the block cleared', hole), card('half', 'Where players hit a mine', 'By share of the block cleared', hole2));
-  main.lastChild.previousSibling.querySelector('h2').after(pick);
+  main.append(card('half', 'Where players leave', 'Unfinished games nobody came back to, by share of the block cleared', hole), card('half', 'Where players hit a mine', 'The same game, by share of the block cleared', hole2));
+  main.lastChild.previousSibling.querySelector('p').after(pick);
   main.append(card('half', 'Language', 'Share of visits', bars(['en', 'fr', 'es', 'de', 'pt'].map((k) => ({ label: k, value: sum('lang', '-', k) })).sort((a, b) => b.value - a.value))), card('half', 'Device', 'Share of visits', bars([['Touch', 'touch'], ['Computer', 'desk']].map(([label, k]) => ({ label, value: sum('device', '-', k) })))));
   strike(main);
 }

@@ -260,8 +260,8 @@ export const numberFrag = /* glsl */ `
     float d = texture(uAtlas, uv).r;
     float w = clamp(fwidth(d) * 0.75, 0.004, 0.2);
     float ink = smoothstep(0.75 - w, 0.75 + w, d);
-    // A clean edge lifts the digit off whatever is behind it, a little wider when it is noticed.
-    float rim = mix(0.46, 0.36, min(1.0, vEmph * 2.0));
+    // A hairline, so that dark digits do not sink into the room. On the grey of the cubes it all but disappears.
+    float rim = mix(0.6, 0.48, min(1.0, vEmph * 2.0));
     float halo = max(ink, smoothstep(rim - w, rim + w, d));
     // The number in question sits on a plate, in the colour hints have.
     float asked = clamp(vEmph * 2.0 - 1.0, 0.0, 1.0);
