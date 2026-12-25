@@ -17,6 +17,9 @@ const click = (p: Pointer) => (p === 'touch' ? 'Tap' : 'Click');
 const settled = (g: Game) => g.topo.cells.filter((c) => g.canMarkAll(c)).sort((a, b) => g.values[a]! - g.values[b]! || g.hiddenAround(a).length - g.hiddenAround(b).length);
 const chords = (g: Game) => g.topo.cells.filter((c) => g.canChord(c)).sort((a, b) => g.hiddenAround(b).length - g.hiddenAround(a).length);
 
+/** The number the player is being asked to open around. */
+let ready = -1;
+
 const lessons: Lesson[] = [
   {
     title: 'Look around',
@@ -47,8 +50,8 @@ const lessons: Lesson[] = [
   {
     title: 'Open the rest',
     text: (p) => `The big number has its flag, so everything else around it is safe. ${click(p)} the number to open it all.`,
-    goal: (g) => { const n = chords(g)[0]; return n === undefined ? null : { cells: g.hiddenAround(n), because: [n], tone: 'safe' }; },
-    done: (g) => !chords(g).length,
+    goal: (g) => { const n = chords(g)[0]; ready = n ?? -1; return n === undefined ? null : { cells: g.hiddenAround(n), because: [n], tone: 'safe' }; },
+    done: (g) => ready < 0 || !g.canChord(ready),
   },
   {
     title: 'Finish the dive',

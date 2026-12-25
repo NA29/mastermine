@@ -1,0 +1,62 @@
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { app, dive, game, settle, visit } from './helpers';
+
+type P = [number, number];
+const send = (c: CDPSession, type: string, pts: P[]) => c.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+const centre = (page: Page): P => { const v = page.viewportSize()!; return [v.width / 2 - 22, v.height * 0.46]; };
+
+test('tap opens, hold flags, drag turns, pinch zooms, tool switches', async ({ page, context }) => {
+  const errors = await visit(page);
+  await dive(page, 'Easy');
+  const cdp = await context.newCDPSession(page), [x, y] = centre(page);
+  const rig = () => page.evaluate(() => [window.fathom.stage.rig.yaw, window.fathom.stage.rig.zoomLevel] as const);
+
+  await send(cdp, 'touchStart', [[x, y]]); await page.waitForTimeout(550); await send(cdp, 'touchEnd', []);
+  expect(await app(page, 'minesLeft')).toBe(9);
+  await send(cdp, 'touchStart', [[x, y]]); await page.waitForTimeout(550); await send(cdp, 'touchEnd', []);
+  expect(await app(page, 'minesLeft')).toBe(10);
+
+  const [y0, z0] = await rig();
+  await send(cdp, 'touchStart', [[x, y]]);
+  for (let k = 1; k <= 8; k++) await send(cdp, 'touchMove', [[x + k * 14, y]]);
+  await send(cdp, 'touchEnd', []);
+  await settle(page);
+  expect((await rig())[0]).toBeLessThan(y0 - 0.3);
+  expect(await app(page, 'status')).toBe('ready');
+
+  await send(cdp, 'touchStart', [[x - 40, y], [x + 40, y]]);
+  for (let k = 1; k <= 8; k++) await send(cdp, 'touchMove', [[x - 40 - k * 8, y], [x + 40 + k * 8, y]]);
+  await send(cdp, 'touchEnd', []);
+  await settle(page);
+  expect((await rig())[1]).toBeGreaterThan(z0 * 1.4);
+  expect(await app(page, 'status')).toBe('ready');
+
+  await page.getByRole('radio', { name: 'Flag' }).tap();
+  await page.touchscreen.tap(x, y);
+  expect(await app(page, 'minesLeft')).toBe(9);
+  await page.touchscreen.tap(x, y);
+  expect(await app(page, 'minesLeft')).toBe(10);
+  await page.getByRole('radio', { name: 'Open' }).tap();
+  await page.touchscreen.tap(x, y);
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  expect(errors).toEqual([]);
+});
+
+for (const [w, h] of [[360, 640], [393, 852], [852, 393], [768, 1024]] as const)
+  test(`nothing overflows or overlaps at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await visit(page);
+    const wide = () => page.evaluate(() => [...document.querySelectorAll('#ui button, #ui h1, #ui h2, #ui p')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }).map((e) => e.textContent));
+    expect(await wide()).toEqual([]);
+    for (const b of ['Free dive', 'Daily dive', 'Expedition', 'Settings']) await expect(page.getByRole('button', { name: new RegExp(b) })).toBeInViewport({ ratio: 0.9 });
+    await dive(page, 'Easy');
+    expect(await wide()).toEqual([]);
+    const boxes = await page.evaluate(() => ['.dock', '.depth', '.top .gauges'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as const; }));
+    for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) {
+      const [p, q] = [boxes[a]!, boxes[b]!];
+      expect(p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3], `${a} overlaps ${b}`).toBe(false);
+    }
+    // Every corner of the block is on screen and clear of the dock.
+    const span = await game(page, (_g, s) => { const ps = [0, 4, 20, 24, 100, 104, 120, 124].map((c) => s.project(c)); return [Math.min(...ps.map((p) => p.x)), Math.max(...ps.map((p) => p.x)), Math.min(...ps.map((p) => p.y)), Math.max(...ps.map((p) => p.y))]; });
+    expect(span[0]).toBeGreaterThan(0); expect(span[1]).toBeLessThan(w); expect(span[2]).toBeGreaterThan(40); expect(span[3]).toBeLessThan(boxes[0]![1] + 10);
+  });

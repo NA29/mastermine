@@ -1,0 +1,99 @@
+import { expect, test } from '@playwright/test';
+import { aim, app, dive, find, game, settle, visit } from './helpers';
+
+test('the lesson teaches, step by step, to the end', async ({ page }) => {
+  await visit(page, { settings: { scroll: 'orbit', motion: 'full' } });
+  await page.getByRole('button', { name: /Learn to play/ }).click();
+  const title = (t: string) => expect(page.getByRole('heading', { name: t })).toBeVisible();
+  await title('Look around');
+  await page.mouse.move(720, 400); await page.mouse.down(); await page.mouse.move(1000, 430, { steps: 6 }); await page.mouse.up();
+  await title('Open a cube');
+  await settle(page);
+  const click = async (c: number, button: 'left' | 'right' = 'left') => { await settle(page); const at = await find(page, c); expect(at).not.toBeNull(); await page.mouse.click(at!.x, at!.y, { button }); };
+  await click(63);
+  await title('Read a number');
+  const n = await page.evaluate(() => [...window.fathom.stage.hintBecause][0]);
+  await click(n);
+  await title('Flag the mine');
+  await click(await page.evaluate(() => [...window.fathom.stage.hintCells][0]), 'right');
+  await title('Open the rest');
+  await click(await page.evaluate(() => [...window.fathom.stage.hintBecause][0]));
+  await title('Finish the dive');
+  expect(await app(page, 'status')).toBe('playing');
+});
+
+test('an unfinished dive survives a reload', async ({ page }) => {
+  await visit(page);
+  await dive(page, 'Medium', 'Classic', 'Sphere');
+  await page.mouse.click(720, 450);
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  const s = await game(page, (g) => g.save().state);
+  await page.reload();
+  await page.getByRole('button', { name: /Continue/ }).click();
+  expect(await game(page, (g) => g.save().state)).toBe(s);
+  await expect(page.getByText('Medium sphere')).toBeVisible();
+});
+
+test('damaged storage is ignored', async ({ page }) => {
+  const errors = await visit(page, { settings: { theme: 'nope', volume: 'loud' }, log: [1], run: { run: { kind: 'free', key: 'x', label: 'Broken' }, game: { spec: { shape: 'block', dims: [5, 5, 5], mines: 3, mode: 'classic', seed: 1, noGuess: true }, status: 'playing', mines: [9999], state: 'x' }, seconds: 3, hints: 0, rewinds: 0 }, dive: { level: 7 } });
+  await page.getByRole('button', { name: /Continue/ }).click();
+  await expect(page.getByText('That dive could not be restored.')).toBeVisible();
+  await dive(page);
+  expect(errors).toEqual([]);
+});
+
+test('daily dive starts open and is the same board twice', async ({ page }) => {
+  await visit(page);
+  // A dive in progress must survive playing the daily.
+  await dive(page, 'Medium');
+  await page.mouse.click(720, 450);
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  const mine = await game(page, (g) => g.save().state);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Leave to title' }).click();
+  const board = async () => { await page.getByRole('button', { name: /Daily dive/ }).click(); await expect.poll(() => app(page, 'status')).toBe('playing'); return game(page, (g) => g.save().mines.join()); };
+  const a = await board();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Leave to title' }).click();
+  await expect(page.getByText(/In progress/)).toBeVisible();
+  expect(await board()).toBe(a);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Start over' }).click();
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  expect(await game(page, (g) => g.save().mines.join())).toBe(a);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Leave to title' }).click();
+  await page.getByRole('button', { name: /Continue/ }).click();
+  expect(await game(page, (g) => g.save().state)).toBe(mine);
+});
+
+test('winning a stop earns stars and unlocks the next', async ({ page }) => {
+  await visit(page);
+  await page.getByRole('button', { name: /Expedition/ }).click();
+  await expect(page.getByRole('button', { name: /Stepping stones/ })).toBeDisabled();
+  await page.getByRole('button', { name: /First breath/ }).click();
+  await settle(page);
+  await page.evaluate(() => window.fathom.session.primary(0));
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  // Leave one cube for a real click.
+  await page.evaluate(() => { const s = window.fathom.session, g = s.game; for (const c of g.topo.cells) if (!g.mines[c] && !g.state[c] && g.safeRemaining > 1) s.primary(c); });
+  await settle(page);
+  const last = await game(page, (g) => g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c]));
+  if (last !== undefined) { const at = (await aim(page, last)) ?? (await find(page, last)); await page.mouse.click(at!.x, at!.y); }
+  await expect(page.getByRole('img', { name: '3 of 3 stars' })).toBeVisible({ timeout: 6000 });
+  await page.getByRole('button', { name: /Next: Sandbar/ }).click();
+  await expect(page.getByText('2. Sandbar')).toBeVisible();
+  expect(await page.evaluate(() => window.fathom.app.stopUnlocked(3))).toBe(true);
+});
+
+test('works offline after one visit', async ({ page, context }) => {
+  await visit(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(async () => (await caches.keys()).length > 0 && (await (await caches.open((await caches.keys())[0]!)).keys()).length > 5);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Fathom' })).toBeVisible();
+  await dive(page);
+  await page.mouse.click(720, 450);
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+});

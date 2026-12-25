@@ -10,7 +10,7 @@ import { coords } from '../core/topology';
 import { Blast } from './blast';
 import { ATLAS_COLS, ATLAS_ROWS, numberAtlas } from './glyphs';
 import { Particles } from './particles';
-import { Rig } from './rig';
+import { Rig, type Pad } from './rig';
 import { cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, waterFrag, waterVert } from './shaders';
 import type { Theme } from './themes';
 
@@ -103,7 +103,6 @@ export class Stage {
   private quick = 0;
   private lastInterval = 16;
   private size = { w: 1, h: 1 };
-  private pad = { top: 0, bottom: 0 };
   private reducedMotion = false;
   private bookmark: ReturnType<Rig['bookmark']> | null = null;
   private readonly cubeColor = new Color();
@@ -111,7 +110,6 @@ export class Stage {
   private readonly pearlColor = new Color();
   private readonly dangerColor = new Color();
   private readonly v = new Vector3();
-  private readonly m = new Matrix4();
 
   constructor(readonly canvas: HTMLCanvasElement, font: string) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
@@ -173,9 +171,8 @@ export class Stage {
   setReducedMotion(on: boolean) { this.reducedMotion = this.rig.reduced = on; }
   setPlainNumbers(on: boolean) { this.u.uMono!.value = on ? 1 : 0; this.wake(); }
 
-  resize(w: number, h: number, pad: { top: number; bottom: number }) {
+  resize(w: number, h: number, pad: Pad) {
     this.size = { w, h };
-    this.pad = pad;
     this.applySize();
     this.rig.resize(w, h, pad);
     this.wake();
@@ -266,7 +263,11 @@ export class Stage {
     this.cubes = make(this.cubeGeo, cubeVert, cubeFrag, true, this.cubes);
     this.mines = make(this.mineGeo, mineVert, mineFrag, true, this.mines);
     this.numbers = make(new PlaneGeometry(1, 1), numberVert, numberFrag, false, this.numbers);
-    this.numbers.material.alphaToCoverage = true;
+    this.numbers.material.transparent = true;
+    this.numbers.material.depthWrite = false;
+    this.soup = new Float32Array(this.n * 8);
+    this.depths = new Float32Array(this.n);
+    this.order = [];
     this.numbers.renderOrder = 1;
   }
 
@@ -372,10 +373,10 @@ export class Stage {
 
       let num = 0;
       if (look === CLEAR && this.value[k] && !away) {
-        num = this.ended === 'lost' ? 0.8 : this.spent(cell) ? 0 : 1;
+        num = this.ended === 'won' ? 0 : this.ended === 'lost' ? 0.5 : this.spent(cell) ? 0 : this.hintBecause.size ? 0.62 : 1;
         if (focusNear) num = cell === this.focused ? 1.3 : num && compare.has(cell) ? 0.72 : 0;
         else if (this.hovered === cell || touching.has(cell)) num *= 1.28;
-        if (this.hintBecause.has(cell)) num = 1.45;
+        if (this.hintBecause.has(cell)) num = 1.5;
       }
       this.snT[k] = num;
       this.smT[k] = !away && (look === MINE || look === PEARL) ? 1 : 0;
@@ -732,7 +733,8 @@ export class Stage {
       const hinting = this.tone[k] && this.hintCells.size ? pulse : 1;
       const dg = this.glT[k]! * hinting - this.gl[k]!, df = this.flT[k]! - this.fl[k]!;
       this.gl[k]! += dg * blend; this.fl[k]! += df * blend;
-      if (Math.abs(dg) + Math.abs(df) > 0.004) moving = 1;
+      // A pulsing hint is ambience: it does not hold the renderer at full rate.
+      if (Math.abs(dg) > (hinting !== 1 ? 0.35 : 0.004) || Math.abs(df) > 0.004) moving = 1;
       if (this.flip[k]! > 0) { this.flip[k] = Math.max(0, this.flip[k]! - dt * 12); moving = 1; }
       if (this.rise[k]! > 0) { this.rise[k]! += dt; if (this.rise[k]! > 1.2) this.rise[k] = 0; moving = 1; }
       for (let a = k * 3; a < k * 3 + 3; a++) {
@@ -749,6 +751,32 @@ export class Stage {
     this.upload();
   }
 
+  /** Numbers as they were last computed, before sorting for the camera. */
+  private soup = new Float32Array(0);
+  private depths = new Float32Array(0);
+  private order: number[] = [];
+  private soupCount = 0;
+  private sortedFor = new Vector3(Infinity);
+
+  /** Numbers blend, so they are drawn far to near. Skipped while neither they nor the camera move. */
+  private sortNumbers() {
+    const c = this.rig.camera.matrixWorld.elements;
+    const fx = c[8]!, fy = c[9]!, fz = c[10]!;
+    if (this.sortedFor.x === fx && this.sortedFor.y === fy && this.sortedFor.z === fz) return;
+    this.sortedFor.set(fx, fy, fz);
+    const n = this.soupCount, s = this.soup;
+    if (this.order.length !== n) this.order = Array.from({ length: n }, (_, k) => k);
+    for (let k = 0; k < n; k++) this.depths[k] = s[k * 8]! * fx + s[k * 8 + 1]! * fy + s[k * 8 + 2]! * fz;
+    this.order.sort((a, b) => this.depths[a]! - this.depths[b]!);
+    const pos = this.numbers.geometry.getAttribute('iPos') as InstancedBufferAttribute, look = this.numbers.geometry.getAttribute('iLook') as InstancedBufferAttribute;
+    const p = pos.array as Float32Array, l = look.array as Float32Array;
+    for (let k = 0; k < n; k++) {
+      const from = this.order[k]! * 8, to = k * 4;
+      for (let a = 0; a < 4; a++) { p[to + a] = s[from + a]!; l[to + a] = s[from + 4 + a]!; }
+    }
+    for (const a of [pos, look]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
+  }
+
   private readonly blastAt = { map: new Int32Array(0) };
 
   private upload() {
@@ -756,7 +784,7 @@ export class Stage {
     const W = dims[0] + 2, H = dims[1] + 2;
     const occ = this.occ!.image.data as Uint8Array;
     const cp = this.cubes.geometry.getAttribute('iPos').array as Float32Array, cr = this.cubes.geometry.getAttribute('iRot').array as Float32Array, cl = this.cubes.geometry.getAttribute('iLook').array as Float32Array;
-    const np = this.numbers.geometry.getAttribute('iPos').array as Float32Array, nl = this.numbers.geometry.getAttribute('iLook').array as Float32Array;
+    const soup = this.soup;
     const mp = this.mines.geometry.getAttribute('iPos').array as Float32Array, mr = this.mines.geometry.getAttribute('iRot').array as Float32Array, ml = this.mines.geometry.getAttribute('iLook').array as Float32Array;
     const b = this.blast;
     let map: Int32Array | null = null;
@@ -788,9 +816,9 @@ export class Stage {
       }
       const t = this.sn[k]!;
       if (t > 0.01 && this.value[k]) {
-        const o = nn++ * 4;
-        np[o] = x; np[o + 1] = y; np[o + 2] = z; np[o + 3] = t;
-        nl[o] = this.value[k]!; nl[o + 1] = Math.max(0, Math.min(1, (t - 1) * 4)); nl[o + 2] = this.flip[k]!; nl[o + 3] = 0;
+        const o = nn++ * 8;
+        soup[o] = x; soup[o + 1] = y; soup[o + 2] = z; soup[o + 3] = t;
+        soup[o + 4] = this.value[k]!; soup[o + 5] = Math.max(0, Math.min(1, (t - 1) * 4)); soup[o + 6] = this.flip[k]!; soup[o + 7] = 0;
       }
       const rising = this.rise[k]!;
       const m = rising ? 1 - Math.min(1, rising / 1.2) ** 3 : this.sm[k]!;
@@ -811,6 +839,7 @@ export class Stage {
     for (const [mesh, count] of [[this.cubes, nc], [this.numbers, nn], [this.mines, nm]] as const) {
       mesh.geometry.instanceCount = count;
       mesh.visible = count > 0;
+      if (mesh === this.numbers) continue;
       for (const name of ['iPos', 'iRot', 'iLook']) {
         const a = mesh.geometry.getAttribute(name) as InstancedBufferAttribute | undefined;
         if (!a) continue;
@@ -820,6 +849,8 @@ export class Stage {
       }
     }
     this.occ!.needsUpdate = true;
+    this.soupCount = nn;
+    this.sortedFor.x = Infinity;
   }
 
   private draw() {
@@ -831,7 +862,7 @@ export class Stage {
     u.uFlash!.value = this.flash * 0.6;
     // Sun from above, always a little behind the viewer's left shoulder so no side is ever lost in the dark.
     const e = cam.matrixWorld.elements;
-    (u.uLight!.value as Vector3).set(-e[0]! * 0.5 + e[8]! * 0.62, 0.95 - e[2]! * 0.5 * 0 + e[9]! * 0.3, -e[2]! * 0.5 + e[10]! * 0.62).normalize();
+    (u.uLight!.value as Vector3).set(-e[0]! * 0.5 + e[8]! * 0.62, 0.95 + e[9]! * 0.3, -e[2]! * 0.5 + e[10]! * 0.62).normalize();
     const d = this.rig.distance, r = Math.hypot(...this.game!.topo.dims) * 0.5 * this.pitch;
     (u.uFogRange!.value as Vector2).set(d - r * 0.45, d + r * 1.15);
     (u.uInvProj!.value as Matrix4).copy(cam.projectionMatrixInverse);
@@ -842,15 +873,14 @@ export class Stage {
       if (p) (u.uPulse!.value as Vector4[])[i]!.set(p.c.x, p.c.y, p.c.z, p.age * p.speed);
       (u.uPulseFade!.value as number[])[i] = p ? (1 - p.age / 1.4) ** 2 : 0;
     }
+    this.sortNumbers();
     this.particles.flush();
     this.renderer.render(this.scene, cam);
   }
 
-  /** For tests: the app can wait until nothing is moving. */
-  get idle() { return !this.busy; }
+  /** Board and camera at rest. Stray bubbles do not count. */
+  get idle() { return !this.awake && !this.pending.length && !this.blast && this.rig.settled; }
   get themeId() { return this.theme.id; }
-  get padding() { return this.pad; }
-  get matrix() { return this.m; }
 }
 
 /** A contact mine: a ball with blunt horns. */

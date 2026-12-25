@@ -1,0 +1,49 @@
+import { expect, type Page } from '@playwright/test';
+
+/* The page exposes its state at ?test so tests know where cubes are. Every action still goes through real input. */
+declare global { interface Window { fathom: any } }
+
+export async function visit(page: Page, seed: Record<string, unknown> = {}) {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript((s) => { if (sessionStorage.seeded) return; sessionStorage.seeded = '1'; for (const [k, v] of Object.entries(s)) localStorage.setItem('fathom.' + k, JSON.stringify(v)); }, seed);
+  await page.goto('/?test');
+  await page.waitForFunction(() => window.fathom && document.body.classList.contains('ready'));
+  return errors;
+}
+export const game = <T>(page: Page, f: (g: any, s: any) => T) => page.evaluate(`(${f})(window.fathom.session.game, window.fathom.stage)`) as Promise<T>;
+export const app = <T = any>(page: Page, k: string) => page.evaluate((k) => window.fathom.app[k].value, k) as Promise<T>;
+export const settle = async (page: Page) => { await page.waitForFunction(() => window.fathom.stage.idle, null, { timeout: 7000 }); };
+
+export async function dive(page: Page, level: 'Easy' | 'Medium' | 'Hard' = 'Easy', mode: 'Classic' | 'Sweep' = 'Classic', shape = 'Block') {
+  await page.getByRole('button', { name: /Free dive/ }).click();
+  await page.getByRole('radio', { name: mode, exact: true }).click();
+  await page.getByRole('radio', { name: level, exact: true }).click();
+  await page.getByRole('radio', { name: shape, exact: true }).click();
+  await page.getByRole('button', { name: 'Dive', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await settle(page);
+}
+
+/** A point on screen that really hits this cell, or null when something is in front of it. */
+export const aim = (page: Page, cell: number) => page.evaluate((c) => {
+  const { stage } = window.fathom, p = stage.project(c);
+  for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [16, 16], [-16, 16], [16, -16], [-16, -16], [0, 24], [0, -24], [24, 0], [-24, 0]]) {
+    const x = p.x + dx!, y = p.y + dy!;
+    if (document.elementFromPoint(x, y)?.id === 'stage' && stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2) === c) return { x, y };
+  }
+  return null;
+}, cell);
+
+/** Turn the block until the cell can be clicked, the way a player would. */
+export async function find(page: Page, cell: number) {
+  for (let k = 0; k < 26; k++) {
+    const at = await aim(page, cell);
+    if (at) return at;
+    await page.mouse.move(700, 450);
+    await page.mouse.wheel(k % 7 === 6 ? 0 : 170, k % 7 === 6 ? (k % 2 ? 330 : -330) : 0);
+    await settle(page);
+  }
+  return null;
+}

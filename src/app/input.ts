@@ -3,6 +3,7 @@ import { panel, peel, pointer, result, screen, session, set, settings, spread, t
 import { sound } from '../audio/sound';
 
 const HOLD_MS = 340;
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 interface Finger { x: number; y: number; x0: number; y0: number; button: number; kind: string }
 
@@ -22,7 +23,7 @@ export function looksLikeTrackpad(e: { deltaMode: number; deltaX: number; deltaY
  * Turns pointer, wheel, gesture and key events into orbit, zoom and moves.
  * Whether something was a click is decided only by how far it travelled.
  */
-export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLElement): { frame: () => void } {
+export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLElement): { frame: (dt: number) => void } {
   const rig = stage.rig;
   const fingers = new Map<number, Finger>();
   let mode: 'idle' | 'maybe' | 'orbit' | 'pan' | 'pinch' | 'spent' = 'idle';
@@ -231,11 +232,11 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     const control = el.closest?.('button, input, [role=slider]');
     if (control && (k === ' ' || k === 'Enter' || k.startsWith('Arrow'))) return;
     const target = hovering && mouse && cursor < 0 ? pick(mouse.x, mouse.y) : cursor;
-    const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[k];
+    const arrow = ARROWS[k];
     if (arrow) {
       e.preventDefault();
       hovering = false;
-      setCursor(e.shiftKey ? stage.step(cursor, 0, 0, arrow[1]!) : stage.step(cursor, arrow[0]!, arrow[1]!, 0));
+      setCursor(e.shiftKey ? stage.step(cursor, 0, 0, arrow[1]) : stage.step(cursor, arrow[0], arrow[1], 0));
       return;
     }
     if ('wasd'.includes(k)) { held.add(k); return; }
@@ -258,9 +259,9 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
   addEventListener('blur', () => { held.clear(); fingers.clear(); mode = 'idle'; cancelHold(); rig.release(); });
 
   return {
-    frame() {
+    frame(dt) {
       if (held.size && playing()) {
-        const s = 0.034;
+        const s = 2.1 * dt;
         spin(((held.has('a') ? 1 : 0) - (held.has('d') ? 1 : 0)) * s, ((held.has('w') ? 1 : 0) - (held.has('s') ? 1 : 0)) * s);
       }
       if (hovering && mouse && !fingers.size && playing() && performance.now() - wheelAt > 90 && !rig.spinning) {

@@ -34,10 +34,10 @@ export const THEMES: Record<ThemeId, Theme> = {
   chart: {
     id: 'chart', name: 'Chart', dark: false,
     water: ['#e9f5f6', '#bfe0e8', '#8cc3d3'], contour: '#2f7f9b', contourAlpha: 0.2,
-    cube: '#f3d9a2', cubeShade: '#a86f4a', sun: '#fff6df', sunPower: 0.86, ambient: 0.52, caustic: 0.16,
+    cube: '#ebc88f', cubeShade: '#8f5a49', sun: '#fff4e4', sunPower: 0.7, ambient: 0.56, caustic: 0.13,
     rim: '#ffffff', rimPower: 0.28, fog: 0.42,
     flag: '#c2257f', flagInk: '#fff4fa', glow: '#ffffff', safe: '#19a88b', danger: '#d3222f',
-    mine: '#233542', pearl: '#fff3dc', bubble: '#ffffff',
+    mine: '#233542', pearl: '#ffcf70', bubble: '#ffffff',
     numbers: ['#1763c6', '#0f7d47', '#cf2b22', '#5a35ad', '#a13c06', '#087a86', '#26323b', '#8d1f70', '#3a2a22'], halo: '#f6fbfc',
   },
   night: {
@@ -46,16 +46,16 @@ export const THEMES: Record<ThemeId, Theme> = {
     cube: '#7fa3ad', cubeShade: '#15384a', sun: '#e6f6ff', sunPower: 0.8, ambient: 0.46, caustic: 0.2,
     rim: '#c5f1ff', rimPower: 0.3, fog: 0.5,
     flag: '#ff7a45', flagInk: '#2a0f05', glow: '#eafcff', safe: '#4fe3b4', danger: '#ff4a4a',
-    mine: '#10171c', pearl: '#ffe9b8', bubble: '#bfeaf5',
+    mine: '#10171c', pearl: '#ffd98a', bubble: '#bfeaf5',
     numbers: ['#7cc4ff', '#7fe3a0', '#ff9184', '#c6adff', '#ffb765', '#6fe6e4', '#ffffff', '#ff9fdc', '#ffe9c9'], halo: '#071c29',
   },
   reef: {
     id: 'reef', name: 'Reef', dark: false,
     water: ['#d8f7ea', '#7fd8cb', '#2c9fa6'], contour: '#0b6d78', contourAlpha: 0.16,
-    cube: '#ff9d80', cubeShade: '#a42e55', sun: '#fff3d9', sunPower: 0.84, ambient: 0.52, caustic: 0.24,
+    cube: '#f78a70', cubeShade: '#96295a', sun: '#fff1e0', sunPower: 0.7, ambient: 0.56, caustic: 0.18,
     rim: '#fff2dd', rimPower: 0.34, fog: 0.4,
     flag: '#2a2f86', flagInk: '#ffe36e', glow: '#fff6d8', safe: '#0c8f7a', danger: '#b3123c',
-    mine: '#2b2148', pearl: '#fff0d2', bubble: '#ffffff',
+    mine: '#2b2148', pearl: '#ffd257', bubble: '#ffffff',
     numbers: ['#1450b8', '#0a6a3c', '#b81d2f', '#5b2a9d', '#8c3b00', '#075f73', '#1f2a33', '#8b1467', '#33241c'], halo: '#eafff8',
   },
   sonar: {

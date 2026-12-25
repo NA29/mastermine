@@ -23,7 +23,7 @@ const LATTICE = /* glsl */ `
       p += uLight * 0.72;
       sum += occ(p) * (1.0 - float(i) * 0.11);
     }
-    return exp(-sum * 1.15 * uAoPower);
+    return exp(-sum * 1.5 * uAoPower);
   }
   float caustics(vec2 p) {
     float t = uTime * 0.45;
@@ -107,7 +107,9 @@ export const cubeFrag = /* glsl */ `
       vec2 uv = a.x > a.y && a.x > a.z ? vec2(-sign(vLocal.x) * vLocal.z, vLocal.y)
               : a.z > a.y ? vec2(sign(vLocal.z) * vLocal.x, vLocal.y)
               : vec2(vLocal.x, -sign(vLocal.y) * vLocal.z);
-      float d = pennant(uv / 0.9);
+      // A wrong flag is crossed out once the mines are shown.
+      vec2 x = abs(uv / 0.9);
+      float d = vLook.z > 1.5 ? max(abs(x.x - x.y) - 0.055, max(x.x, x.y) - 0.27) : pennant(uv / 0.9);
       base = mix(base, uFlagInk, (1.0 - smoothstep(-fwidth(d), fwidth(d), d)) * flagAmt);
     }
 
@@ -127,8 +129,9 @@ export const cubeFrag = /* glsl */ `
     vec3 tone = vLook.z > 1.5 ? uDanger : vLook.z > 0.5 ? uSafe : uGlow;
     float edge = smoothstep(0.3, 0.5, max(max(min(abs(vLocal.x), abs(vLocal.y)), min(abs(vLocal.y), abs(vLocal.z))), min(abs(vLocal.x), abs(vLocal.z))));
     float g = vLook.y;
-    float solid = vLook.z > 0.5 ? 0.5 : 0.2;
-    col = mix(col, tone, clamp(g * (solid + edge * 0.75), 0.0, 0.92));
+    // Hint cubes are filled; a wrong flag keeps its cross readable and only glows at the rim.
+    float solid = vLook.z < 0.5 ? 0.2 : flagAmt > 0.5 ? 0.12 : 0.74;
+    col = mix(col, tone * mix(1.0, 0.72 + 0.4 * wrap * sh, step(0.5, vLook.z)), clamp(g * (solid + edge * 0.75), 0.0, 0.92));
 
     for (int i = 0; i < 3; i++) {
       float d = abs(distance(vWorld, uPulse[i].xyz) - uPulse[i].w);

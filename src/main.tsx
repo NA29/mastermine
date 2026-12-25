@@ -1,0 +1,68 @@
+import '@fontsource/barlow-semi-condensed/latin-500.css';
+import '@fontsource/barlow-semi-condensed/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
+import '@fontsource-variable/newsreader/wght-italic.css';
+import './ui/style.css';
+import { effect } from '@preact/signals';
+import { render } from 'preact';
+import { bindInput } from './app/input';
+import * as app from './app/session';
+import { Stage } from './render/stage';
+import { THEMES } from './render/themes';
+import { App } from './ui/App';
+
+const FONT = '"Barlow Semi Condensed", "Arial Narrow", sans-serif';
+const canvas = document.getElementById('stage') as HTMLCanvasElement;
+const ring = document.getElementById('hold')!;
+const ui = document.getElementById('ui')!;
+
+function unsupported() {
+  document.body.classList.add('unsupported');
+  ui.innerHTML = '<main class="notice"><h1>Fathom</h1><p>This game draws in 3D with WebGL 2, and this browser has it turned off or does not have it. Try a current version of Chrome, Safari, Firefox or Edge, with hardware acceleration on.</p></main>';
+}
+
+async function boot() {
+  // The numbers in the water are drawn from this font, so it has to be there first.
+  await Promise.race([document.fonts.load(`700 78px ${FONT}`, '0123456789'), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
+  let stage: Stage;
+  try { stage = new Stage(canvas, FONT); } catch { return unsupported(); }
+
+  const measure = () => {
+    const css = getComputedStyle(document.documentElement);
+    const px = (n: string) => parseFloat(css.getPropertyValue(n)) || 0;
+    stage.resize(innerWidth, innerHeight, { top: px('--pad-top'), bottom: px('--pad-bottom'), left: Math.min(px('--pad-left'), innerWidth * 0.55) });
+  };
+  app.session.attach(stage);
+  effect(() => {
+    const t = THEMES[app.themeId.value];
+    document.documentElement.dataset.theme = t.id;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.water[1]);
+  });
+  effect(() => { document.documentElement.dataset.calm = String(app.calm.value); });
+  effect(() => { document.documentElement.dataset.screen = app.screen.value;
+    document.documentElement.dataset.lesson = String(!!app.lesson.value);
+    measure();
+  });
+  render(<App />, ui);
+  measure();
+  addEventListener('resize', measure);
+  screen.orientation?.addEventListener?.('change', () => setTimeout(measure, 120));
+
+  const input = bindInput(canvas, stage, ring);
+  let last = performance.now();
+  const loop = (now: number) => {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    input.frame(dt);
+    app.session.tick(now);
+    stage.tick(now);
+  };
+  requestAnimationFrame(loop);
+  document.body.classList.add('ready');
+
+  // Tests drive the real page, but need to know where cubes are.
+  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { fathom: { stage, app, session: app.session } });
+  if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+void boot();

@@ -4,6 +4,9 @@ const { clamp, damp } = MathUtils;
 const PITCH_LIMIT = 1.5;
 const FOV = 30;
 
+/** Screen edges covered by interface, in CSS pixels. A negative left means the right edge. */
+export interface Pad { top: number; bottom: number; left: number }
+
 /**
  * Turntable camera. Input moves a goal; the camera chases it with frame-rate independent damping,
  * so every input device feels the same at 60 and 120 Hz.
@@ -24,7 +27,7 @@ export class Rig {
   private goalRadius = 5;
   private readonly half = new Vector3(1, 1, 1);
   private aspect = 1;
-  private pad = { top: 0, bottom: 0 };
+  private pad = { top: 0, bottom: 0, left: 0 };
   private trauma = 0;
   private grabbed = false;
   private follow = 26;
@@ -34,9 +37,9 @@ export class Rig {
   private readonly right = new Vector3();
   private readonly up = new Vector3();
 
-  resize(w: number, h: number, pad: { top: number; bottom: number }) {
+  resize(w: number, h: number, pad: Pad) {
     this.aspect = w / h;
-    this.pad = { top: pad.top / h, bottom: pad.bottom / h };
+    this.pad = { top: pad.top / h, bottom: pad.bottom / h, left: pad.left / w };
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
   }
@@ -52,8 +55,8 @@ export class Rig {
   get fitDistance() {
     const v = Math.tan((FOV * Math.PI) / 360);
     const room = Math.max(0.4, 1 - this.pad.top - this.pad.bottom);
-    const s = Math.min(v * room, v * this.aspect * 0.94);
-    return (this.radius * 0.9) / Math.sin(Math.atan(s));
+    const s = Math.min(v * room, v * this.aspect * 0.94 * (1 - Math.abs(this.pad.left)));
+    return (this.radius * 0.94) / Math.sin(Math.atan(s));
   }
   get distance() {
     return this.fitDistance * this.zoom;
@@ -194,6 +197,7 @@ export class Rig {
     c.far = d + this.radius * 8 + 60;
     c.updateProjectionMatrix();
     c.projectionMatrix.elements[9]! -= shift * 2;
+    c.projectionMatrix.elements[8]! -= this.pad.left;
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     c.updateMatrixWorld();
   }

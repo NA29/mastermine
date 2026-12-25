@@ -62,7 +62,10 @@ export const peelMax = signal(1);
 export const spread = signal(0);
 export const focusing = signal(false);
 export const lesson = signal<Lesson | null>(null);
+/** Unfinished dives. The daily has its own place, so neither can overwrite the other. */
 export const saved = signal<SavedRun | null>(readRaw<SavedRun>('run'));
+export const savedDaily = signal<SavedRun | null>(readRaw<SavedRun>('run-daily'));
+export const dailyWaiting = () => { const r = savedDaily.value?.run; return r?.kind === 'daily' && r.day === dayKey(); };
 export const hintsUsed = signal(0);
 /** How the player last pointed at something, so instructions use the right words. */
 export const pointer = signal<'mouse' | 'trackpad' | 'touch'>(coarse.value ? 'touch' : /Mac/.test(navigator.userAgent) ? 'trackpad' : 'mouse');
@@ -165,7 +168,6 @@ class Session {
     panel.value = null;
     this.stage.rig.drift = 0;
     this.stage.rig.resetView();
-    this.saveRun(null);
     if (start !== undefined) void this.first(start);
   }
 
@@ -184,7 +186,8 @@ class Session {
     const s = STOPS[id - 1];
     if (s) this.begin(s.spec, { kind: 'stop', id });
   }
-  daily() {
+  daily(fresh = false) {
+    if (!fresh && dailyWaiting()) return this.resume(savedDaily.value);
     const d = daily(dayKey());
     this.begin(d.spec, { kind: 'daily', day: d.day }, d.start);
   }
@@ -197,14 +200,13 @@ class Session {
   /** Same settings, new water. Fixed boards stay the same board. */
   again() {
     const r = run.value;
-    if (r.kind === 'daily') this.daily();
+    if (r.kind === 'daily') this.daily(true);
     else if (r.kind === 'tutorial') this.tutorial();
     else if (r.kind === 'stop') this.stop(r.id);
     else this.begin({ ...this.game.spec, seed: freshSeed(), noGuess: settings.value.noGuess }, r);
   }
 
-  resume() {
-    const s = saved.value;
+  resume(s = saved.value) {
     if (!s) return;
     try {
       const g = Game.load(s.game);
@@ -214,7 +216,7 @@ class Session {
       screen.value = 'play';
       panel.value = null;
     } catch {
-      this.saveRun(null);
+      this.forget(s);
       say('That dive could not be restored.');
     }
   }
@@ -227,7 +229,14 @@ class Session {
 
   // ---------------------------------------------------------------- saving
 
-  private saveRun(s: SavedRun | null) { saved.value = s; write('run', s); }
+  private saveRun(s: SavedRun) {
+    if (s.run.kind === 'daily') { savedDaily.value = s; write('run-daily', s); }
+    else { saved.value = s; write('run', s); }
+  }
+  private forget(s: { run: RunKind }) {
+    if (s.run?.kind === 'daily') { savedDaily.value = null; write('run-daily', null); }
+    else { saved.value = null; write('run', null); }
+  }
   persist() {
     if (screen.value !== 'play' || run.value.kind === 'tutorial') return;
     if (this.game.status === 'playing')
@@ -436,7 +445,7 @@ class Session {
         l.dailies[r.day] = { time: t, clean: !assisted };
       log.value = l;
       write('log', l);
-      this.saveRun(null);
+      this.forget({ run: r });
     } else if (won) write('taught', { yes: true });
 
     const out: Result = { won, seconds: t, best, record: record && !assisted, assisted, stars, cause };
