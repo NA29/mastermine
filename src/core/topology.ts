@@ -1,13 +1,13 @@
 export type Dims = readonly [number, number, number];
 
 export const SHAPES = [
-  'block', 'shell', 'sphere', 'diamond', 'pyramid', 'ring', 'cross', 'wave', 'hourglass', 'stairs', 'spindle', 'arch',
+  'block', 'shell', 'sphere', 'diamond', 'pyramid', 'ring', 'cross', 'wave', 'hourglass', 'stairs', 'mushroom', 'arch',
 ] as const;
 export type ShapeId = (typeof SHAPES)[number];
 
 export const SHAPE_NAMES: Record<ShapeId, string> = {
   block: 'Block', shell: 'Hollow', sphere: 'Sphere', diamond: 'Diamond', pyramid: 'Pyramid', ring: 'Ring',
-  cross: 'Cross', wave: 'Wave', hourglass: 'Hourglass', stairs: 'Stairs', spindle: 'Spindle', arch: 'Arch',
+  cross: 'Cross', wave: 'Wave', hourglass: 'Hourglass', stairs: 'Stairs', mushroom: 'Mushroom', arch: 'Arch',
 };
 
 /**
@@ -33,7 +33,7 @@ const tests: Record<ShapeId, Test> = {
   wave: (u, v) => Math.abs(v - 0.42 * Math.sin(u * Math.PI)) <= 0.52,
   hourglass: (u, v, w) => Math.max(Math.abs(u), Math.abs(w)) <= 0.3 + Math.abs(v) * 0.75,
   stairs: (_u, _v, _w, x, y, _z, d) => y / d[1] <= x / d[0] + 0.001,
-  spindle: (u, v, w) => Math.abs(v) > 0.72 || (Math.abs(u) < 0.45 && Math.abs(w) < 0.45),
+  mushroom: (u, v, w) => (v > -0.05 ? u * u + w * w + v * v <= 1.04 : Math.max(Math.abs(u), Math.abs(w)) < 0.51),
   arch: (u, v, _w, _x, _y, _z, d) => Math.hypot(u, (v + 1) / 2) > 1 - (d[0] >= 7 ? 6 : 2) / d[0] + 0.01,
 };
 

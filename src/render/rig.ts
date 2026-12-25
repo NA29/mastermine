@@ -28,6 +28,7 @@ export class Rig {
   private readonly half = new Vector3(1, 1, 1);
   private aspect = 1;
   private pad = { top: 0, bottom: 0, left: 0 };
+  private goalPad = { top: 0, bottom: 0, left: 0 };
   private trauma = 0;
   private grabbed = false;
   private follow = 26;
@@ -37,9 +38,11 @@ export class Rig {
   private readonly right = new Vector3();
   private readonly up = new Vector3();
 
-  resize(w: number, h: number, pad: Pad) {
+  /** Glide: the page is the same size, only the free part of it changed. */
+  resize(w: number, h: number, pad: Pad, glide = false) {
     this.aspect = w / h;
-    this.pad = { top: pad.top / h, bottom: pad.bottom / h, left: pad.left / w };
+    this.goalPad = { top: pad.top / h, bottom: pad.bottom / h, left: pad.left / w };
+    if (!glide || this.reduced) this.pad = { ...this.goalPad };
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();
   }
@@ -71,7 +74,11 @@ export class Rig {
     return !this.grabbed && Math.abs(this.vYaw) + Math.abs(this.vPitch) < 1e-3 && this.trauma < 1e-3 && !this.drift &&
       Math.abs(this.goalYaw - this.yaw) + Math.abs(this.goalPitch - this.pitch) < 2e-4 &&
       Math.abs(this.goalZoom - this.zoom) < 2e-4 && Math.abs(this.goalRadius - this.radius) < 1e-3 &&
-      this.goalTarget.distanceToSquared(this.target) < 1e-7;
+      this.goalTarget.distanceToSquared(this.target) < 1e-7 && this.shifting < 2e-4;
+  }
+
+  private get shifting() {
+    return Math.abs(this.goalPad.top - this.pad.top) + Math.abs(this.goalPad.bottom - this.pad.bottom) + Math.abs(this.goalPad.left - this.pad.left);
   }
 
   grab() {
@@ -188,6 +195,7 @@ export class Rig {
     this.radius = damp(this.radius, this.goalRadius, 9, dt);
     this.target.lerp(this.goalTarget, 1 - Math.exp(-Math.min(k, 14) * dt));
     this.trauma = Math.max(0, this.trauma - dt * 0.9);
+    if (this.shifting) for (const e of ['top', 'bottom', 'left'] as const) this.pad[e] = damp(this.pad[e], this.goalPad[e], 9, dt);
 
     const d = this.distance;
     const cp = Math.cos(this.pitch);

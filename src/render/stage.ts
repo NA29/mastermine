@@ -16,6 +16,8 @@ import type { Theme } from './themes';
 
 export const CUBE = 0.92;
 const SPECK = 0.15;
+/** Reach of a digit within its square, and how far one shrinks when another stands in front of it. */
+const DIGIT_W = 0.4, DIGIT_H = 0.56, BEHIND = 0.5;
 /** What a cell currently looks like. Lags the rules while a cascade plays. */
 const CLOSED = 0, CLEAR = 1, FLAG = 2, MINE = 3, COOL = 4;
 
@@ -98,6 +100,7 @@ export class Stage {
   private hintLens: Set<number> | null = null;
   /** Cubes in front of the keyboard cursor, shrunk so it is never out of sight. */
   private cut: Set<number> | null = null;
+  private byKey = false;
   private secret = true;
   private readonly defused: number[] = [];
   private pressed = -1;
@@ -140,9 +143,9 @@ export class Stage {
       uMine: { value: new Color() }, uFace: { value: this.faceColor },
       uAtlas: { value: numberAtlas(font) }, uGrid: { value: new Vector2(ATLAS_COLS, ATLAS_ROWS) },
       uColors: { value: Array.from({ length: 9 }, () => new Color()) }, uHalo: { value: new Color() }, uMono: { value: 0 },
-      uSize: { value: 0.98 },
+      uSize: { value: 0.82 },
       uTop: { value: new Color() }, uWall: { value: new Color() }, uFloor: { value: new Color() },
-      uJoint: { value: new Color() }, uJointAlpha: { value: 0.1 },
+      uJoint: { value: new Color() }, uJointAlpha: { value: 0.1 }, uRoom: { value: 0 },
       uInvProj: { value: new Matrix4() }, uCamWorld: { value: new Matrix4() },
     };
 
@@ -173,16 +176,17 @@ export class Stage {
     this.u.uAmbient!.value = t.ambient;
     this.u.uRimPower!.value = t.rimPower;
     this.u.uFog!.value = t.fog;
+    this.u.uRoom!.value = t.surface;
     this.particles.smokeColor.set(t.smoke);
     this.wake();
   }
-  setReducedMotion(on: boolean) { this.reducedMotion = this.rig.reduced = on; }
+  setReducedMotion(on: boolean) { this.reducedMotion = this.rig.reduced = this.particles.still = on; }
   setPlainNumbers(on: boolean) { this.u.uMono!.value = on ? 1 : 0; this.wake(); }
 
   resize(w: number, h: number, pad: Pad) {
-    this.size = { w, h };
-    this.applySize();
-    this.rig.resize(w, h, pad);
+    const same = this.size.w === w && this.size.h === h;
+    if (!same) { this.size = { w, h }; this.applySize(); }
+    this.rig.resize(w, h, pad, same);
     this.wake();
   }
   private applySize() {
@@ -277,6 +281,9 @@ export class Stage {
     this.numbers.material.transparent = true;
     this.numbers.material.depthWrite = false;
     this.soup = new Float32Array(this.n * 8);
+    this.soupSlot = new Int32Array(this.n);
+    this.veil = new Float32Array(this.n); this.veilT = new Float32Array(this.n);
+    this.box = new Float32Array(this.n * 4);
     this.depths = new Float32Array(this.n);
     this.order = [];
     this.numbers.renderOrder = 1;
@@ -285,9 +292,10 @@ export class Stage {
   // ---------------------------------------------------------------- view
 
   hover(i: number, byKey = false) {
-    if (this.hovered === i && byKey === !!this.cut) return;
+    if (this.hovered === i && byKey === this.byKey) return;
     this.hovered = i;
-    this.cut = byKey && i >= 0 ? this.inFront(i) : null;
+    this.byKey = byKey;
+    this.cut = this.clearing();
     this.retarget();
   }
   press(i: number) {
@@ -313,14 +321,16 @@ export class Stage {
     this.hintBecause = new Set(because);
     this.hintTone = tone;
     this.hintLens = null;
+    this.cut = this.clearing();
     if (cells.length) this.pulse(cells[0]!, 7);
     this.retarget();
   }
 
   /** Turn the block so the hint can be seen. If it is buried, clear the cubes around it out of the way. */
   revealHint() {
-    if (!this.hintCells.size) return;
-    const cells = [...this.hintCells], why = [...this.hintBecause];
+    // Some hints and lessons are only about a number.
+    const cells = [...(this.hintCells.size ? this.hintCells : this.hintBecause)], why = [...this.hintBecause];
+    if (!cells.length) return;
     const { rig } = this;
     let best = { score: -Infinity, seen: 0, yaw: rig.yaw, pitch: rig.pitch };
     const look = (yaw: number, pitch: number, bonus = 0) => {
@@ -328,7 +338,7 @@ export class Stage {
       const reasons = why.length ? why.filter((c) => this.clearFrom(c, yaw, pitch)).length / why.length : 0;
       const turn = Math.abs(((yaw - rig.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) + Math.abs(pitch - rig.pitch);
       // Three-quarter views from above read best. Edge-on ones stack the numbers, and from below people get lost.
-      const pose = 0.5 * Math.sin(2 * yaw) ** 2 - (pitch < 0 ? 0.8 : 0) - (Math.abs(pitch) > 1.1 ? 0.3 : 0);
+      const pose = 0.5 * Math.sin(2 * yaw) ** 2 - (pitch < 0 ? 0.8 : pitch < 0.3 ? 0.25 : 0) - (Math.abs(pitch) > 1.1 ? 0.3 : 0);
       const score = (seen ? 3 : 0) + seen / cells.length + reasons + pose + bonus - turn * 0.4;
       if (score > best.score) best = { score, seen, yaw, pitch };
     };
@@ -346,13 +356,31 @@ export class Stage {
 
   /** Is the way from a cell towards a viewer in this direction free of closed cubes? */
   private clearFrom(cell: number, yaw: number, pitch: number) { return !this.along(cell, yaw, pitch, true).length; }
-  private inFront(cell: number) { return new Set(this.along(cell, this.rig.yaw, this.rig.pitch, false)); }
+  /** Closed cubes that stand between the viewer and something they are being asked to look at. */
+  private clearing(): Set<number> | null {
+    if (!this.game || this.focused >= 0) return null;
+    const watch = this.hintLens ? [] : [...this.hintBecause].slice(0, 3);
+    if (this.byKey && this.hovered >= 0) watch.push(this.hovered);
+    const out = new Set<number>();
+    const e = this.rig.camera.matrixWorld.elements, mid = this.u.uCenter!.value as Vector3;
+    for (const w of watch) {
+      // Look from the middle of the number and from its corners, so nothing half covers it either.
+      const p = coords(w, this.game.topo.dims);
+      const x = e[12]! / this.pitch + mid.x - p[0], y = e[13]! / this.pitch + mid.y - p[1], z = e[14]! / this.pitch + mid.z - p[2], l = Math.hypot(x, y, z);
+      for (const [a, b] of [[0, 0], [-0.24, -0.28], [0.24, -0.28], [-0.24, 0.28], [0.24, 0.28]] as const)
+        for (const c of this.ray(w, [x / l, y / l, z / l], false, [e[0]! * a + e[4]! * b, e[1]! * a + e[5]! * b, e[2]! * a + e[6]! * b])) if (!this.hintCells.has(c)) out.add(c);
+    }
+    return out.size ? out : null;
+  }
   private along(cell: number, yaw: number, pitch: number, firstOnly: boolean) {
+    const cp = Math.cos(pitch);
+    return this.ray(cell, [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp], firstOnly);
+  }
+  private ray(cell: number, [x, y, z]: readonly [number, number, number], firstOnly: boolean, [ox, oy, oz]: readonly [number, number, number] = [0, 0, 0]) {
     const g = this.game!, d = g.topo.dims, p = coords(cell, d), hit: number[] = [];
-    const cp = Math.cos(pitch), x = Math.sin(yaw) * cp, y = Math.sin(pitch), z = Math.cos(yaw) * cp;
-    for (let t = 0.5; t < d[0] + d[1] + d[2]; t += 0.3) {
-      const a = Math.round(p[0] + x * t), b = Math.round(p[1] + y * t), c = Math.round(p[2] + z * t);
-      if (a < 0 || b < 0 || c < 0 || a >= d[0] || b >= d[1] || c >= d[2]) break;
+    for (let t = 0.3; t < d[0] + d[1] + d[2]; t += 0.2) {
+      const a = Math.round(p[0] + ox + x * t), b = Math.round(p[1] + oy + y * t), c = Math.round(p[2] + oz + z * t);
+      if (a < 0 || b < 0 || c < 0 || a >= d[0] || b >= d[1] || c >= d[2]) { if (t < 1) continue; break; }
       const i = a + d[0] * (b + d[1] * c);
       if (i !== cell && g.topo.present[i] && g.state[i] !== OPEN && !this.isPeeled(i)) { hit.push(i); if (firstOnly) break; }
     }
@@ -422,7 +450,8 @@ export class Stage {
         cube = 1;
         if (this.ended === 'lost' && !this.secret) cube = look === FLAG ? 0.96 : SPECK * 1.3;
         else if (this.cut?.has(cell)) cube = SPECK;
-        else if (focusNear ? !focusNear.has(cell) : this.hintLens && !this.hintLens.has(cell)) cube = SPECK;
+        else if (focusNear) cube = focusNear.has(cell) ? 1 : SPECK * 0.55;
+        else if (this.hintLens && !this.hintLens.has(cell)) cube = SPECK;
         else if (this.pressed === cell) cube = 0.88;
         else if (this.hovered === cell && !this.ended) cube = 1.05;
       }
@@ -431,7 +460,7 @@ export class Stage {
       let num = 0;
       if (look === CLEAR && this.value[k] && !away) {
         num = this.ended === 'won' ? 0 : this.ended === 'lost' && !this.secret ? 0.5 : this.spent(cell) ? 0 : this.hintBecause.size ? 0.62 : 1;
-        if (focusNear) num = cell === this.focused ? 1.3 : num && compare.has(cell) ? 0.72 : 0;
+        if (focusNear) num = cell === this.focused ? 1.3 : num && compare.has(cell) ? 0.56 : 0;
         else if (this.hovered === cell || touching.has(cell)) num *= 1.28;
         if (this.hintBecause.has(cell)) num = 1.5;
       }
@@ -599,18 +628,23 @@ export class Stage {
   private arrange(who: number[]) {
     const [nx, ny, nz] = this.game!.topo.dims;
     const wide = Math.hypot(nx, nz) * 0.86, tall = Math.max(3, ny);
-    let cols = 1;
-    while (Math.ceil(who.length / cols) * wide > tall * cols * 1.02 && cols < who.length) cols++;
+    let least = 1;
+    while (Math.ceil(who.length / least) * wide > tall * least * 1.02 && least < who.length) least++;
+    // Nobody stands alone in the back row if a slightly wider one avoids it.
+    let cols = who.length === 4 ? 2 : least;
+    if (who.length > 4) for (let c = least, miss = Infinity; c < least + 3; c++) { const m = (c - (who.length % c)) % c; if (m < miss) { miss = m; cols = c; } }
     const rows = Math.ceil(who.length / cols), gap = Math.min(1.25, wide / cols, (tall * 1.1) / rows);
     // Step in closer when only a few turned up.
-    this.rig.home(Math.min(1.05, Math.max(0.5, (Math.hypot(Math.min(cols, who.length), rows) * gap * 0.92) / Math.hypot(nx, ny, nz))));
+    const close = Math.min(1.05, Math.max(0.5, (Math.hypot(Math.min(cols, who.length), rows) * gap * 0.92) / Math.hypot(nx, ny, nz)));
+    const stagger = Math.min(0.03, 0.7 / who.length), pause = this.reducedMotion ? 0 : 0.8;
+    this.after(pause + stagger * who.length + 0.3, () => this.rig.home(close));
     who.forEach((k, i) => {
       const row = Math.floor(i / cols), inRow = Math.min(cols, who.length - row * cols);
-      this.line[k] = { u: ((i % cols) - (inRow - 1) / 2) * gap, v: ((rows - 1) / 2 - row) * gap, gap: Math.min(1.1, gap) };
-      this.after(this.reducedMotion ? 0 : 1.1 + i * Math.min(0.03, 0.9 / who.length), () => { this.photo[k] = 0.001; });
+      this.line[k] = { u: ((i % cols) - (inRow - 1) / 2) * gap, v: ((rows - 1) / 2 - row) * gap * 1.16, gap: Math.min(1.04, gap * 0.9) };
+      this.after(pause + i * stagger, () => { this.photo[k] = 0.001; });
     });
     // Say cheese.
-    this.after(1.1 + Math.min(0.03 * who.length, 0.9) + 0.95, () => { if (!this.reducedMotion) this.flash = 1; this.onCue({ t: 'photo' }); });
+    this.after(pause + stagger * who.length + (this.reducedMotion ? 0.3 : 1.15), () => { if (!this.reducedMotion) this.flash = 1; this.onCue({ t: 'photo' }); });
   }
 
   private celebrate(origin: number) {
@@ -626,7 +660,10 @@ export class Stage {
     // In Defuse the mines have left the block by now. They come back for the photo.
     const who = this.game!.spec.mode === 'sweep'
       ? [...new Set([...this.defused, ...Array(this.n).keys()])].slice(0, this.game!.spec.mines)
-      : [...Array(this.n).keys()].filter((k) => this.shown[k] === CLOSED || this.shown[k] === FLAG);
+      : [...Array(this.n).keys()].filter((k) => this.game!.mines[this.cells[k]!]);
+    // Whatever else is still standing goes: harmless cubes in Defuse, or a cascade that had not finished.
+    const invited = new Set(who);
+    for (let k = 0; k < this.n; k++) if (!invited.has(k)) this.shown[k] = CLEAR;
     const left = who
       .map((k) => ({ k, d: this.place(k, this.v).distanceTo(from) })).sort((a, b) => a.d - b.d);
     const gap = this.reducedMotion ? 0 : Math.min(0.09, 1.5 / Math.max(1, left.length));
@@ -685,14 +722,15 @@ export class Stage {
       const along = px * d.x + py * d.y + pz * d.z;
       if (along <= 0 || along - 1 > near) continue;
       const miss = px * px + py * py + pz * pz - along * along;
-      if (miss > (open ? 0.14 : 0.75)) continue;
+      // A number that has stepped back is drawn at half size, and is half as easy to hit.
+      if (miss > (open ? (this.veilT[k] ? 0.035 : 0.14) : 0.75)) continue;
       let t = along;
       if (!open) {
         const x1 = (px - half) / d.x, x2 = (px + half) / d.x, y1 = (py - half) / d.y, y2 = (py + half) / d.y, z1 = (pz - half) / d.z, z2 = (pz + half) / d.z;
         t = Math.max(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2));
         if (t > Math.min(Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2)) || t < 0) continue;
       }
-      if (t < near && this.reachable(cell)) { near = t; best = cell; }
+      if (t < near && !this.cut?.has(cell) && this.reachable(cell)) { near = t; best = cell; }
     }
     return best;
   }
@@ -738,7 +776,7 @@ export class Stage {
   // ---------------------------------------------------------------- frame
 
   get busy() {
-    return this.awake > 0 || this.pending.length > 0 || !!this.blast || !this.rig.settled || this.particles.busy(this.time);
+    return this.awake > 0 || this.veiling || this.pending.length > 0 || !!this.blast || !this.rig.settled || this.particles.busy(this.time);
   }
 
   /** Call every animation frame. Drops to a trickle when nothing moves. */
@@ -753,7 +791,7 @@ export class Stage {
     this.lastDraw = nowMs;
     this.time += dt;
     this.advance(dt);
-    this.draw();
+    this.draw(dt);
     if (this.stats) { this.stats.cpu.push(performance.now() - t0); this.stats.frame.push(dtRaw * 1000); }
     if (active) this.adapt(dtRaw * 1000);
   }
@@ -793,9 +831,9 @@ export class Stage {
     this.pulses = this.pulses.filter((p) => p.age < 1.4);
     if (this.awake || this.blast || this.ended === 'won' || this.hintCells.size) this.springs(dt);
     this.rig.update(dt, this.time);
-    if (this.cut && !this.rig.settled) {
-      const now = this.inFront(this.hovered);
-      if (now.size !== this.cut.size || [...now].some((c) => !this.cut!.has(c))) { this.cut = now; this.retarget(); }
+    if (!this.rig.settled && (this.byKey || this.hintBecause.size)) {
+      const now = this.clearing(), was = this.cut;
+      if (now?.size !== was?.size || (now && [...now].some((c) => !was!.has(c)))) { this.cut = now; this.retarget(); }
     }
   }
 
@@ -846,30 +884,82 @@ export class Stage {
     this.upload();
   }
 
-  /** Numbers as they were last computed, before sorting for the camera. */
+  /** Numbers as they were last computed, before they are laid out for the camera. */
   private soup = new Float32Array(0);
+  private soupSlot = new Int32Array(0);
   private depths = new Float32Array(0);
   private order: number[] = [];
   private soupCount = 0;
-  private sortedFor = new Vector3(Infinity);
+  private readonly seenFrom = new Matrix4();
+  private stale = true;
+  /** How far each number has stepped back because a nearer one covers it. */
+  private veil = new Float32Array(0);
+  private veilT = new Float32Array(0);
+  private veiling = false;
+  private box = new Float32Array(0);
 
-  /** Numbers blend, so they are drawn far to near. Skipped while neither they nor the camera move. */
-  private sortNumbers() {
-    const c = this.rig.camera.matrixWorld.elements;
-    const fx = c[8]!, fy = c[9]!, fz = c[10]!;
-    if (this.sortedFor.x === fx && this.sortedFor.y === fy && this.sortedFor.z === fz) return;
-    this.sortedFor.set(fx, fy, fz);
-    const n = this.soupCount, s = this.soup;
-    if (this.order.length !== n) this.order = Array.from({ length: n }, (_, k) => k);
-    for (let k = 0; k < n; k++) this.depths[k] = s[k * 8]! * fx + s[k * 8 + 1]! * fy + s[k * 8 + 2]! * fz;
-    this.order.sort((a, b) => this.depths[a]! - this.depths[b]!);
+  /**
+   * Numbers blend, so they are drawn far to near. Where two would land on each other the nearer one is kept
+   * whole and the other steps back, so there is always a clean number to read. Skipped while nothing moves.
+   */
+  private layNumbers(dt: number) {
+    const cam = this.rig.camera.matrixWorld, n = this.soupCount, s = this.soup;
+    const moved = this.stale || !this.seenFrom.equals(cam);
+    if (moved) {
+      this.seenFrom.copy(cam);
+      this.stale = false;
+      const c = cam.elements;
+      if (this.order.length !== n) this.order = Array.from({ length: n }, (_, k) => k);
+      for (let k = 0; k < n; k++) this.depths[k] = s[k * 8]! * c[8]! + s[k * 8 + 1]! * c[9]! + s[k * 8 + 2]! * c[10]!;
+      this.order.sort((a, b) => this.depths[a]! - this.depths[b]!);
+      this.stepBack();
+    }
+    let easing = false;
+    const ease = this.reducedMotion ? 1 : 1 - Math.exp(-14 * dt);
+    for (let k = 0; k < n; k++) {
+      const j = this.soupSlot[k]!, d = this.veilT[j]! - this.veil[j]!;
+      if (Math.abs(d) > 0.01) { this.veil[j]! += d * ease; easing = true; } else this.veil[j] = this.veilT[j]!;
+    }
+    if (!moved && !easing && !this.veiling) return;
+    this.veiling = easing;
     const pos = this.numbers.geometry.getAttribute('iPos') as InstancedBufferAttribute, look = this.numbers.geometry.getAttribute('iLook') as InstancedBufferAttribute;
     const p = pos.array as Float32Array, l = look.array as Float32Array;
     for (let k = 0; k < n; k++) {
-      const from = this.order[k]! * 8, to = k * 4;
+      const at = this.order[k]!, from = at * 8, to = k * 4, veil = this.veil[this.soupSlot[at]!]!;
       for (let a = 0; a < 4; a++) { p[to + a] = s[from + a]!; l[to + a] = s[from + 4 + a]!; }
+      p[to + 3]! *= 1 - veil * (1 - BEHIND);
+      l[to + 3] = veil;
     }
     for (const a of [pos, look]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; }
+  }
+
+  private stepBack() {
+    const c = this.rig.camera.matrixWorld.elements, s = this.soup, b = this.box, n = this.soupCount;
+    let placed = 0;
+    const place = (k: number, first: boolean) => {
+      const o = k * 8, j = this.soupSlot[k]!;
+      const x = s[o]! - c[12]!, y = s[o + 1]! - c[13]!, z = s[o + 2]! - c[14]!;
+      const far = -(x * c[8]! + y * c[9]! + z * c[10]!);
+      if (far <= 0.1) return;
+      const u = (x * c[0]! + y * c[1]! + z * c[2]!) / far, v = (x * c[4]! + y * c[5]! + z * c[6]!) / far;
+      const size = Math.max(this.snT[j]!, 0.01) / far;
+      let w = DIGIT_W * size, h = DIGIT_H * size, back = 0;
+      // A little slack either way, so nothing flickers on the edge.
+      const limit = this.veilT[j] ? 0.05 : 0.14;
+      if (!first) for (let q = 0; q < placed; q += 4) {
+        const dx = 1 - Math.abs(b[q]! - u) / ((b[q + 2]! + w) / 2);
+        if (dx <= 0) continue;
+        const dy = 1 - Math.abs(b[q + 1]! - v) / ((b[q + 3]! + h) / 2);
+        if (dy > 0 && dx * dy > limit) { back = 1; break; }
+      }
+      this.veilT[j] = back;
+      if (back) { w *= BEHIND; h *= BEHIND; }
+      b[placed] = u; b[placed + 1] = v; b[placed + 2] = w; b[placed + 3] = h;
+      placed += 4;
+    };
+    const star = (cell: number) => cell === this.focused || cell === this.hovered || this.hintBecause.has(cell);
+    for (let k = 0; k < n; k++) if (star(this.cells[this.soupSlot[k]!]!)) place(k, true);
+    for (let k = n - 1; k >= 0; k--) { const at = this.order[k]!; if (!star(this.cells[this.soupSlot[at]!]!)) place(at, false); }
   }
 
   private readonly blastAt = { map: new Int32Array(0) };
@@ -911,6 +1001,7 @@ export class Stage {
       }
       const t = this.sn[k]!;
       if (t > 0.01 && this.value[k]) {
+        this.soupSlot[nn] = k;
         const o = nn++ * 8;
         soup[o] = x; soup[o + 1] = y; soup[o + 2] = z; soup[o + 3] = t;
         soup[o + 4] = this.value[k]!; soup[o + 5] = Math.max(0, Math.min(1, (t - 1) * 4)); soup[o + 6] = this.flip[k]!; soup[o + 7] = 0;
@@ -926,7 +1017,7 @@ export class Stage {
           if (this.photo[k]! > 0) {
             // Then they line up for a group photo, facing the camera wherever it goes.
             const t = this.photo[k]!, w = t * t * (3 - 2 * t), { u, v, gap } = this.line[k]!;
-            const cy = Math.cos(this.rig.yaw), sy = Math.sin(this.rig.yaw), arc = Math.sin(t * Math.PI) * 1.2;
+            const cy = Math.cos(this.rig.yaw), sy = Math.sin(this.rig.yaw), arc = Math.sin(t * Math.PI) * 0.5;
             x += (u * cy - x) * w; y += (v - y) * w + arc; z += (-u * sy - z) * w;
             size *= 1 + (gap - 1) * w;
           }
@@ -955,10 +1046,10 @@ export class Stage {
     }
     this.occ!.needsUpdate = true;
     this.soupCount = nn;
-    this.sortedFor.x = Infinity;
+    this.stale = true;
   }
 
-  private draw() {
+  private draw(dt: number) {
     const cam = this.rig.camera, u = this.u;
     u.uTime!.value = this.time;
     u.uPitch!.value = this.pitch;
@@ -978,7 +1069,7 @@ export class Stage {
       if (p) (u.uPulse!.value as Vector4[])[i]!.set(p.c.x, p.c.y, p.c.z, p.age * p.speed);
       (u.uPulseFade!.value as number[])[i] = p ? (1 - p.age / 1.4) ** 2 : 0;
     }
-    this.sortNumbers();
+    this.layNumbers(dt);
     this.particles.flush();
     this.renderer.render(this.scene, cam);
   }

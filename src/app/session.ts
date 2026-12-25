@@ -119,7 +119,7 @@ class Session {
         case 'boom': sound.boom(pan); this.buzz([70, 40, 120]); break;
         case 'chain': sound.chain(pan); break;
         case 'home': sound.home(); break;
-        case 'photo': sound.shutter(); break;
+        case 'photo': sound.shutter(); setTimeout(() => this.reveal(), 450); break;
         case 'cool': sound.cool(c.k, pan); break;
       }
     };
@@ -173,6 +173,7 @@ class Session {
   private load(game: Game, kind: RunKind, secs: number, hints = 0, rewinds = 0) {
     this.token++;
     clearTimeout(this.resultTimer);
+    this.waiting = null;
     this.game = game;
     this.placing = false;
     this.rewinds = rewinds;
@@ -301,6 +302,8 @@ class Session {
 
   /** Click, tap or Space. viaTool: obey the chosen tool. */
   primary(i: number, viaTool = true) {
+    // Not in the mood for a show: a click brings the result.
+    if (this.waiting && !panel.value) return this.reveal();
     if (!this.canAct) return;
     if (this.offScript(i)) return;
     if (i < 0) { this.unfocus(); this.clearHint(); return; }
@@ -387,7 +390,7 @@ class Session {
 
   private sync() {
     const g = this.game;
-    minesLeft.value = g.minesLeft;
+    minesLeft.value = g.status === 'won' ? 0 : g.minesLeft;
     progress.value = g.progress;
     status.value = g.status;
   }
@@ -417,6 +420,7 @@ class Session {
   rewind() {
     if (revealed.value || !this.game.rewind()) return;
     clearTimeout(this.resultTimer);
+    this.waiting = null;
     this.rewinds++;
     result.value = null;
     this.stage.recover();
@@ -499,7 +503,7 @@ class Session {
     const goal = !hint.value && lesson.value && tutorialGoal(lesson.value, this.game);
     if (!goal) return;
     this.stage.setHint(goal.cells, goal.because, goal.tone);
-    if (goal.cells.length) this.stage.revealHint();
+    this.stage.revealHint();
   }
 
   // ---------------------------------------------------------------- ending
@@ -552,7 +556,16 @@ class Session {
     const out: Result = { won, seconds: t, best, record: record && !assisted, assisted, stars, cause };
     if (won) setTimeout(() => sound.win(), 500);
     const token = this.token;
-    this.resultTimer = window.setTimeout(() => { if (token === this.token) result.value = out; }, calm.value ? 500 : won ? 1900 : 1700);
+    this.waiting = () => { if (token === this.token) result.value = out; };
+    // A win waits for the photo. The timer is only there in case the page was asleep for it.
+    this.resultTimer = window.setTimeout(() => this.reveal(), won ? 9000 : calm.value ? 500 : 2300);
+  }
+  private waiting: (() => void) | null = null;
+  /** Show how it went, now. */
+  private reveal() {
+    clearTimeout(this.resultTimer);
+    this.waiting?.();
+    this.waiting = null;
   }
 
   /** Runs every frame, before the stage draws. */

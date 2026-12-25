@@ -149,7 +149,7 @@ function DepthGauge() {
 /** One line of help at a time: a lesson, a hint, or what the lens is doing. */
 function Note() {
   const lesson = a.lesson.value, h = a.hint.value;
-  if (h) return <section class="note slab hint" key={h.text} aria-live="polite"><p>{h.text}</p><button class="x" aria-label="Dismiss hint" onClick={() => session.clearHint()}><Icon name="close" /></button></section>;
+  if (h) return <section class="note slab hint" key={h.text} aria-live="polite"><p>{h.text}</p><button class="key x" aria-label="Dismiss hint" onClick={() => session.clearHint()}><Icon name="close" /></button></section>;
   if (lesson) {
     const n = TUTORIAL.lessons.indexOf(lesson) + 1;
     return <section class="note slab" key={lesson.title} aria-live="polite"><small>{n} of {TUTORIAL.lessons.length}</small><h2>{lesson.title}</h2><p>{lesson.text(a.pointer.value)}</p></section>;

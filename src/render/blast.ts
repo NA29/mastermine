@@ -13,7 +13,7 @@ export class Blast {
   done = false;
   /** Seconds of free flight before the pull home begins. */
   static readonly FLIGHT = 1.15;
-  static readonly TOTAL = 3.1;
+  static readonly TOTAL = 2.6;
 
   constructor(readonly ids: Int32Array, private readonly home: Float32Array, center: ArrayLike<number>, reach: number, rand: () => number) {
     const n = ids.length;

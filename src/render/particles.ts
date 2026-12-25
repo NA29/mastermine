@@ -82,7 +82,11 @@ export class Particles {
   setPointScale(v: number) { this.scale.value = v; }
   busy(now: number) { return now < Math.max(this.shardRing.busyUntil, this.smokeRing.busyUntil); }
 
+  /** Reduced motion: nothing flies. */
+  still = false;
+
   burst(x: number, y: number, z: number, now: number, color: Color, o: { shards: number; smoke: number; power: number; size?: number; puff?: number }) {
+    if (this.still) return;
     const r = () => Math.random() - 0.5;
     for (let k = 0; k < o.shards; k++) {
       const dx = r(), dy = r(), dz = r(), l = Math.hypot(dx, dy, dz) || 1, p = o.power * (0.5 + Math.random());

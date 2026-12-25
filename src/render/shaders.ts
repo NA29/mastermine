@@ -80,14 +80,16 @@ export const cubeFrag = /* glsl */ `
     return min(staff, flagShape);
   }
 
-  // Sunglasses and a grin, for a cube that has been dealt with.
+  float box(vec2 q, float x0, float y0, float x1, float y1) {
+    vec2 d = abs(q - vec2(x0 + x1, y0 + y1) * 0.5) - vec2(x1 - x0, y1 - y0) * 0.5;
+    return max(d.x, d.y);
+  }
+  // The same sunglasses and grin as the face between the counters, on its 40 grid.
   float face(vec2 p) {
-    vec2 a = vec2(abs(p.x), p.y);
-    vec2 l = abs(a - vec2(0.165, 0.07)) - vec2(0.085, 0.05);
-    float lens = length(max(l, 0.0)) + min(max(l.x, l.y), 0.0) - 0.05;
-    float bar = max(a.x - 0.36, abs(p.y - 0.135) - 0.026);
-    float grin = max(abs(length(p - vec2(0.0, -0.03)) - 0.225) - 0.026, p.y + 0.115);
-    return min(min(lens, bar), grin);
+    vec2 q = vec2(20.0 + abs(p.x) * 32.0, 20.0 - p.y * 32.0);
+    float glasses = min(box(q, 20.0, 11.0, 33.0, 14.0), max(box(q, 22.0, 11.0, 30.0, 19.5), (abs(q.x - 26.0) + q.y - 22.3) * 0.7));
+    float grin = min(box(q, 25.0, 23.0, 28.0, 26.6), max(box(q, 19.0, 25.0, 28.0, 28.2), (q.x + q.y - 54.6) * 0.7));
+    return min(glasses, grin);
   }
 
   void main() {
@@ -112,8 +114,10 @@ export const cubeFrag = /* glsl */ `
               : vec2(vLocal.x, -sign(vLocal.y) * vLocal.z);
       // A wrong flag is crossed out once the mines are shown.
       vec2 x = abs(uv / 0.9);
+      float front = vLocal.z > 0.0 && a.z >= max(a.x, a.y) ? 1.0 : 0.0;
       float d = cool > 0.5 ? face(uv / 0.9) : tone0 > 1.5 ? max(abs(x.x - x.y) - 0.055, max(x.x, x.y) - 0.27) : pennant(uv / 0.9);
-      base = mix(base, mix(uFlagInk, uMine, cool), (1.0 - smoothstep(-fwidth(d), fwidth(d), d)) * flagAmt);
+      float soft = min(fwidth(d), 0.08);
+      base = mix(base, mix(uFlagInk, uMine, cool), (1.0 - smoothstep(-soft, soft, d)) * flagAmt * mix(1.0, front, cool));
     }
 
     float ndl = dot(N, uLight);
@@ -147,13 +151,15 @@ export const cubeFrag = /* glsl */ `
 
 export const numberVert = /* glsl */ `
   in vec4 iPos;   // xyz, scale
-  in vec4 iLook;  // value, emphasis, flip, unused
+  in vec4 iLook;  // value, emphasis, flip, how far it has stepped back
   uniform float uSize;
   out vec2 vUv;
   out float vDist;
   flat out float vValue;
   flat out float vEmph;
+  flat out float vVeil;
   void main() {
+    vVeil = iLook.w;
     vUv = position.xy + 0.5;
     vValue = iLook.x;
     vEmph = iLook.y;
@@ -172,6 +178,7 @@ export const numberFrag = /* glsl */ `
   in float vDist;
   flat in float vValue;
   flat in float vEmph;
+  flat in float vVeil;
   uniform sampler2D uAtlas;
   uniform vec2 uGrid;
   uniform vec3 uColors[9];
@@ -185,13 +192,13 @@ export const numberFrag = /* glsl */ `
     float d = texture(uAtlas, uv).r;
     float w = clamp(fwidth(d) * 0.75, 0.004, 0.2);
     float ink = smoothstep(0.75 - w, 0.75 + w, d);
-    float halo = smoothstep(0.44 - w, 0.44 + w, d);
+    float halo = smoothstep(0.53 - w, 0.53 + w, d);
     if (halo < 0.03) discard;
     int k = int(clamp(n - 1.0, 0.0, 8.0));
     vec3 color = uMono > 0.5 ? uColors[6] : uColors[k];
-    float f = fogAt(vDist) * (1.0 - vEmph * 0.8);
+    float f = min(0.55, fogAt(vDist) * 1.7) * (1.0 - vEmph * 0.8);
     vec3 col = mix(mix(uHalo, uFogColor, f), mix(color, uFogColor, f * 0.75), ink);
-    pc_fragColor = vec4(col, halo);
+    pc_fragColor = vec4(col, halo * (1.0 - 0.4 * vVeil));
     #include <colorspace_fragment>
   }
 `;
@@ -328,6 +335,7 @@ export const roomFrag = /* glsl */ `
   uniform mat4 uInvProj, uCamWorld;
   uniform vec3 uTop, uWall, uFloor, uJoint, uSun;
   uniform float uJointAlpha, uWin, uFlash;
+  uniform int uRoom; // 0 tiles, 1 cloth, 2 tiles with warning tape along the floor
   void main() {
     vec4 e = uInvProj * vec4(vNdc, 1.0, 1.0);
     vec3 dir = mat3(uCamWorld) * normalize(e.xyz / e.w);
@@ -348,7 +356,20 @@ export const roomFrag = /* glsl */ `
     // Where two walls meet the tile coordinates jump, so that seam is drawn from the direction itself.
     float g = 1.0 - (a.x + a.y + a.z - m - min(a.x, min(a.y, a.z))) / m;
     float line = max(1.0 - smoothstep(0.6, 1.6, min(f.x, f.y)), 1.0 - smoothstep(1.0, 2.2, g / max(fwidth(g), 1e-5)));
+    if (uRoom == 1) {
+      // Baize has no joints, only a nap: short fibres lying every way.
+      vec2 n = floor(uv * 420.0);
+      float nap = fract(sin(dot(n, vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(floor(uv * vec2(90.0, 700.0)), vec2(39.346, 11.135))) * 24634.6345);
+      col *= 0.955 + 0.045 * nap;
+      line = 0.0;
+    }
     col = mix(col, uJoint, line * uJointAlpha);
+    if (uRoom == 2 && a.y < m && uv.y < -11.0 / 13.0) {
+      // Tape on the lowest course of tiles.
+      float t = (uv.x + uv.y) * 13.0, e2 = fwidth(t);
+      float stripe = smoothstep(-e2, e2, abs(fract(t * 0.5) - 0.5) - 0.25);
+      col = mix(col, vec3(0.012), stripe);
+    }
 
     col += col * 0.16 * smoothstep(1.3, 0.0, length(vNdc - vec2(-0.25, 0.35)));
     col = mix(col, col * 1.12, uWin);

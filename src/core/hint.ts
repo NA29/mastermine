@@ -48,8 +48,8 @@ function why(d: Deduction, game: Game): string {
       const a = v(d.because[0]!), b = v(d.because[1]!), k = d.extra ?? 0;
       const [first, second] = a === b ? [`One ${a}`, `the other ${b}`] : [`The ${a}`, `the ${b}`];
       return k
-        ? `${first} needs ${k} more ${k === 1 ? 'mine' : 'mines'} than ${second}, and only ${plural(k, 'cube')} ${k === 1 ? 'touches' : 'touch'} it alone.`
-        : `${first} shares all its closed cubes with ${second}, and both need the same number of mines. They must be in the shared cubes.`;
+        ? `${first} needs ${k} more ${k === 1 ? 'mine' : 'mines'} than ${second}, and only ${plural(k, 'cube')} ${k === 1 ? 'touches' : 'touch'} ${a === b ? 'the first and not the second' : `the ${a} but not the ${b}`}.`
+        : `Every closed cube around ${a === b ? `one ${a}` : `the ${a}`} also touches ${second}, so the same ${a === 1 || b === 1 ? 'mine counts' : 'mines count'} for both.`;
     }
     case 'cases':
       return `Every way to satisfy ${d.because.length > 1 ? `these ${d.because.length} numbers` : 'this number'} agrees.`;

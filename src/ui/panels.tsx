@@ -95,7 +95,7 @@ export function Missions() {
               const open = a.missionUnlocked(s.id);
               return (
                 <li key={s.id}>
-                  <button class="key" data-open={open} data-down={!!stars[s.id]} disabled={!open} aria-label={open ? undefined : `${s.id}. Locked`} onClick={() => session.mission(s.id)}>
+                  <button class="key" data-open={open} disabled={!open} aria-label={open ? undefined : `${s.id}. Locked`} onClick={() => session.mission(s.id)}>
                     {open ? <>
                       <Thumb shape={s.spec.shape} dims={s.spec.dims} />
                       <span>{s.name}<br /><small>{s.spec.mines} mines{s.spec.mode === 'sweep' ? ', defuse' : ''}</small></span>
@@ -207,16 +207,16 @@ export function Help() {
   return (
     <div class="help">
       <ul class="rules">
-        <li><span class="cell slab" /><p>Some cubes hide mines. Open all the others.</p></li>
+        <li><span class="cell cube" /><p>Some cubes hide mines. Open all the others.</p></li>
         <li><span class="cell well n1">1</span><p>A number counts the mines touching it, on every side, edge and corner. A cube has up to 26 neighbours.</p></li>
-        <li><span class="cell well n3">3</span><p>Click a number to see only what it touches. Once it has all its flags, click it to open the rest.</p></li>
-        <li><span class="cell slab"><Icon name="flag" /></span><p>If a number has as many closed cubes as mines, flag the number to flag them all.</p></li>
+        <li><span class="cell well n3">3</span><p>{dev === 'touch' ? 'Tap' : 'Click'} a number to see only what it touches. Once it has all its flags, {dev === 'touch' ? 'tap' : 'click'} it to open the rest.</p></li>
+        <li><span class="cell cube flagged"><Icon name="flag" /></span><p>If a number has as many closed cubes as mines, flag the number to flag them all.</p></li>
         <li><span class="cell well" /><p>Numbers disappear when they have nothing left to tell you.</p></li>
-        <li><span class="cell slab"><Icon name="defuse" /></span><p>In Defuse you remove mines instead of flagging them, and the numbers around them drop.</p></li>
+        <li><span class="cell cube"><Icon name="defuse" /></span><p>In Defuse you remove mines instead of flagging them, and the numbers around them drop.</p></li>
       </ul>
+      <button class="key lead" onClick={() => session.tutorial()}>Play the lesson</button>
       <Choice label="Controls for" value={dev} options={[['trackpad', 'Trackpad'], ['mouse', 'Mouse'], ['touch', 'Touch']]} onPick={setDev} />
       <table class="keys"><tbody>{rows.map(([n, h]) => <tr key={n}><th>{n}</th><td>{h}</td></tr>)}</tbody></table>
-      <button class="key lead" onClick={() => session.tutorial()}>Play the lesson</button>
     </div>
   );
 }

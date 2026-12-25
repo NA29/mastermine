@@ -51,7 +51,7 @@ const ROWS: Row[] = [
   [2, 'Corrugated', 'wave', [9, 8, 6], 28],
   [2, 'Red wire', 'block', [7, 7, 7], 40, 'sweep'],
   [2, 'Egg timer', 'hourglass', [8, 9, 8], 37],
-  [2, 'Spinning top', 'spindle', [9, 9, 9], 32],
+  [2, 'Toadstool', 'mushroom', [9, 9, 9], 32],
 
   [3, 'Rough diamond', 'diamond', [10, 10, 10], 44],
   [3, 'Strongbox', 'shell', [9, 9, 9], 56],
@@ -85,7 +85,7 @@ export function daily(day: string): Daily {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   const weekday = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
   const n = [5, 6, 6, 7, 7, 8, 9][weekday]!;
-  const shapes: ShapeId[] = ['block', 'sphere', 'shell', 'cross', 'hourglass', 'pyramid', 'diamond', 'spindle', 'wave', 'stairs'];
+  const shapes: ShapeId[] = ['block', 'sphere', 'shell', 'cross', 'hourglass', 'pyramid', 'diamond', 'mushroom', 'wave', 'stairs'];
   const shape = shapes[randInt(r, shapes.length)]!;
   const dims: Dims = shape === 'pyramid' ? [n + 2, Math.ceil(n / 2) + 1, n + 2] : shape === 'diamond' ? [n + 2, n + 2, n + 2] : [n, n, n];
   const topo = topology(shape, dims);

@@ -56,6 +56,6 @@ export const Led = ({ text }: { text: string }) => {
 /** The name, with a flag planted where the i should be. */
 export const Wordmark = () => (
   <h1 class="wordmark" aria-label="Determine">
-    <span aria-hidden="true">determ<svg viewBox="0 0 52 100"><path d="M0 0h16.5v100H0z" /><path d="M16.5 2v38L52 21z" class="red" /></svg>ne</span>
+    <span aria-hidden="true">determ<svg viewBox="0 0 50 100"><path d="M0 41h19v59H0z" /><path d="M0 0v34L50 17z" class="red" /></svg>ne</span>
   </h1>
 );

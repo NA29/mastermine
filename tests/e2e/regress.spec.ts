@@ -189,3 +189,57 @@ test('a hint that can already be seen does not move the view', async ({ page }) 
   expect(Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1])).toBeLessThan(0.01);
   expect(b[1]).toBeGreaterThan(-0.7);
 });
+
+test('two numbers at full size never land on each other', async ({ page }) => {
+  await visit(page); await dive(page, 'Hard'); await openFirst(page);
+  await page.mouse.move(5, 895);
+  for (let turn = 0; turn < 5; turn++) {
+    await page.evaluate((k) => window.determine.stage.rig.face(0.6 + k * 0.9, 0.2 + (k % 3) * 0.35), turn);
+    await settle(page);
+    await page.waitForTimeout(350);
+    const worst = await page.evaluate(() => {
+      const s = window.determine.stage, all = [];
+      for (let k = 0; k < s.soupCount; k++) { const j = s.soupSlot[k]; if (s.veil[j] < 0.5) all.push(s.project(s.cells[j])); }
+      // One cube to the side, in pixels, to know how large a digit is here.
+      const one = s.project(s.cells[0]), two = s.project(s.cells[1]), size = Math.hypot(one.x - two.x, one.y - two.y);
+      let n = 0;
+      for (const a of all) for (const b of all) if (a !== b && Math.hypot(a.x - b.x, a.y - b.y) < size * 0.2) n++;
+      return { n, shown: all.length };
+    });
+    expect(worst.n).toBe(0);
+    expect(worst.shown).toBeGreaterThan(3);
+  }
+});
+
+test('what the lesson points at can be clicked from any side', async ({ page }) => {
+  await visit(page);
+  await page.getByRole('button', { name: /Learn to play/ }).click();
+  await page.mouse.move(720, 400); await page.mouse.down(); await page.mouse.move(980, 430, { steps: 6 }); await page.mouse.up();
+  await settle(page);
+  const start = (await find(page, 63))!;
+  await page.mouse.click(start.x, start.y);
+  await expect(page.getByRole('heading', { name: 'Read a number' })).toBeVisible();
+  for (let k = 0; k < 6; k++) {
+    await page.evaluate((k) => window.determine.stage.rig.face(k * 1.05, k % 2 ? 0.7 : -0.3), k);
+    await settle(page);
+    const number = await page.evaluate(() => [...window.determine.stage.hintBecause][0] as number);
+    expect(await aim(page, number), `side ${k}`).not.toBeNull();
+  }
+});
+
+test('reduced motion: a loss throws nothing around', async ({ page }) => {
+  await visit(page, { settings: { motion: 'reduced' } }); await dive(page); await openFirst(page);
+  const { at } = await aMine(page);
+  await page.mouse.click(at.x, at.y);
+  expect(await app(page, 'status')).toBe('lost');
+  expect(await page.evaluate(() => { const s = window.determine.stage; return [s.blast, s.particles.busy(s.time), s.flash]; })).toEqual([null, false, 0]);
+  await expect(page.getByRole('button', { name: 'Take it back' })).toBeVisible();
+});
+
+test('everyone turns up for the photo in Defuse', async ({ page }) => {
+  await visit(page); await dive(page, 'Easy', 'Defuse'); await openFirst(page);
+  await page.evaluate(async () => { const { session } = window.determine, g = session.game; for (const c of g.topo.cells) if (g.mines[c]) { session.secondary(c); await new Promise((r) => setTimeout(r, 60)); } });
+  expect(await app(page, 'status')).toBe('won');
+  await expect(page.getByRole('heading', { name: 'All clear' })).toBeVisible({ timeout: 8000 });
+  expect(await page.evaluate(() => { const s = window.determine.stage; return [s.photo.filter((p: number) => p === 1).length, s.shown.filter((x: number) => x === 0 || x === 2).length]; })).toEqual([10, 0]);
+});

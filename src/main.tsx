@@ -33,6 +33,11 @@ async function boot() {
       const name = document.querySelector('.title header'), menu = document.querySelector('.title nav');
       if (name && menu) { top = name.getBoundingClientRect().bottom + 6; bottom = innerHeight - menu.getBoundingClientRect().top + 6; }
     }
+    else if (app.screen.value === 'play') {
+      // Results, and on phones lessons and hints, open below the block. It moves up to stay clear of them.
+      const note = document.querySelector(innerWidth <= 640 ? '.note, .outcome' : '.outcome');
+      if (note) bottom = innerHeight - note.getBoundingClientRect().top + 4;
+    }
     stage.resize(innerWidth, innerHeight, { top, bottom, left: Math.min(px('--pad-left'), innerWidth * 0.55) });
   };
   app.session.attach(stage);
@@ -47,6 +52,7 @@ async function boot() {
     measure();
     setTimeout(measure, 900); // once the menu has slid into place
   });
+  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; requestAnimationFrame(measure); });
   render(<App />, ui);
   measure();
   addEventListener('resize', measure);

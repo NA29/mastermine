@@ -9,7 +9,9 @@ function draw(shape: ShapeId, dims: Dims) {
   if (hit) return hit;
   const t = topology(shape, dims);
   const [nx, ny, nz] = dims;
-  const has = (x: number, y: number, z: number) => x >= 0 && y >= 0 && z >= 0 && x < nx && y < ny && z < nz && t.present[x + nx * (y + ny * z)];
+  // Hollow looks like any block from outside, so its near corner is cut away.
+  const cut = (x: number, y: number, z: number) => shape === 'shell' && x >= nx / 2 && y >= ny / 2 && z >= nz / 2;
+  const has = (x: number, y: number, z: number) => !cut(x, y, z) && x >= 0 && y >= 0 && z >= 0 && x < nx && y < ny && z < nz && t.present[x + nx * (y + ny * z)];
   const C = 0.866;
   const pt = (x: number, y: number, z: number) => [(x - z) * C, (x + z) * 0.5 - y] as const;
   const d: [string, string, string] = ['', '', ''];
@@ -22,6 +24,7 @@ function draw(shape: ShapeId, dims: Dims) {
   const covered = (x: number, y: number, z: number) => { for (let k = 0; k < nx + ny + nz; k++) if (has(x + k, y + k, z + k)) return true; return false; };
   for (const i of t.cells) {
     const [x, y, z] = coords(i, dims);
+    if (cut(x, y, z)) continue;
     if (!covered(x, y + 1, z) ) quad(0, [pt(x, y + 1, z), pt(x + 1, y + 1, z), pt(x + 1, y + 1, z + 1), pt(x, y + 1, z + 1)]);
     if (!covered(x, y, z + 1)) quad(1, [pt(x, y + 1, z + 1), pt(x + 1, y + 1, z + 1), pt(x + 1, y, z + 1), pt(x, y, z + 1)]);
     if (!covered(x + 1, y, z)) quad(2, [pt(x + 1, y + 1, z), pt(x + 1, y + 1, z + 1), pt(x + 1, y, z + 1), pt(x + 1, y, z)]);
