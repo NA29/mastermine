@@ -60,3 +60,53 @@ for (const [w, h] of [[360, 640], [393, 852], [852, 393], [768, 1024]] as const)
     const span = await game(page, (_g, s) => { const ps = [0, 4, 20, 24, 100, 104, 120, 124].map((c) => s.project(c)); return [Math.min(...ps.map((p) => p.x)), Math.max(...ps.map((p) => p.x)), Math.min(...ps.map((p) => p.y)), Math.max(...ps.map((p) => p.y))]; });
     expect(span[0]).toBeGreaterThan(0); expect(span[1]).toBeLessThan(w); expect(span[2]).toBeGreaterThan(40); expect(span[3]).toBeLessThan(boxes[0]![1] + 10);
   });
+
+test('two fingers slide, a third does not disturb them, an interrupted drag stops dead', async ({ page, context }) => {
+  await visit(page);
+  await dive(page, 'Easy');
+  const cdp = await context.newCDPSession(page);
+  const state = () => page.evaluate(() => { const { rig } = window.fathom.stage, p = window.fathom.stage.project(62); return { x: p.x, y: p.y, zoom: rig.zoomLevel, yaw: rig.yaw }; });
+
+  const a = await state();
+  await send(cdp, 'touchStart', [[120, 280], [230, 280]]);
+  // Real fingers never keep their distance exactly.
+  for (let k = 1; k <= 10; k++) await send(cdp, 'touchMove', [[120 + (k % 2), 280 + k * 9], [230, 280 + k * 9]]);
+  await send(cdp, 'touchEnd', []);
+  await settle(page);
+  const b = await state();
+  expect(b.y - a.y).toBeGreaterThan(70);
+  expect(b.y - a.y).toBeLessThan(110);
+
+  await send(cdp, 'touchStart', [[65, 300], [165, 300]]);
+  await send(cdp, 'touchStart', [[65, 300], [165, 300], [325, 420]]);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ x: 165, y: 300, id: 1 }, { x: 325, y: 420, id: 2 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 166, y: 300, id: 1 }, { x: 325, y: 420, id: 2 }] });
+  expect(Math.abs((await state()).zoom / b.zoom - 1)).toBeLessThan(0.03);
+  await send(cdp, 'touchEnd', []);
+  await settle(page);
+
+  await send(cdp, 'touchStart', [[100, 300]]);
+  for (let k = 1; k <= 6; k++) await send(cdp, 'touchMove', [[100 + k * 20, 300]]);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+  await page.waitForTimeout(150);
+  const c = await state();
+  await page.waitForTimeout(400);
+  expect(Math.abs((await state()).yaw - c.yaw)).toBeLessThan(0.05);
+});
+
+test('scrolling a panel leaves its sliders alone', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await visit(page);
+  await page.getByRole('button', { name: /Free dive/ }).tap();
+  await page.getByRole('radio', { name: 'Custom' }).tap();
+  await page.waitForTimeout(500);
+  const cdp = await context.newCDPSession(page), body = page.locator('.body');
+  const values = () => page.locator('input[type=range]').evaluateAll((all) => all.map((e) => (e as HTMLInputElement).value));
+  const was = await values(), box = (await page.getByRole('slider', { name: 'Mines' }).boundingBox())!;
+  const x = box.x + 30, y = box.y + box.height / 2;
+  await send(cdp, 'touchStart', [[x, y]]);
+  for (let k = 1; k <= 12; k++) { await send(cdp, 'touchMove', [[x, y - k * 15]]); await page.waitForTimeout(16); }
+  await send(cdp, 'touchEnd', []);
+  expect(await body.evaluate((e) => e.scrollTop)).toBeGreaterThan(60);
+  expect(await values()).toEqual(was);
+});

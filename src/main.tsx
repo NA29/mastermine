@@ -30,7 +30,13 @@ async function boot() {
   const measure = () => {
     const css = getComputedStyle(document.documentElement);
     const px = (n: string) => parseFloat(css.getPropertyValue(n)) || 0;
-    stage.resize(innerWidth, innerHeight, { top: px('--pad-top'), bottom: px('--pad-bottom'), left: Math.min(px('--pad-left'), innerWidth * 0.55) });
+    let top = px('--pad-top'), bottom = px('--pad-bottom');
+    if (app.screen.value === 'title' && innerWidth <= 640) {
+      // On a phone the block floats between the name and the menu, wherever those ended up.
+      const name = document.querySelector('.title header'), menu = document.querySelector('.title nav');
+      if (name && menu) { top = name.getBoundingClientRect().bottom + 6; bottom = innerHeight - menu.getBoundingClientRect().top + 6; }
+    }
+    stage.resize(innerWidth, innerHeight, { top, bottom, left: Math.min(px('--pad-left'), innerWidth * 0.55) });
   };
   app.session.attach(stage);
   effect(() => {
@@ -42,6 +48,7 @@ async function boot() {
   effect(() => { document.documentElement.dataset.screen = app.screen.value;
     document.documentElement.dataset.lesson = String(!!app.lesson.value);
     measure();
+    setTimeout(measure, 900); // once the menu has slid into place
   });
   render(<App />, ui);
   measure();

@@ -61,6 +61,8 @@ export const peel = signal(0);
 export const peelMax = signal(1);
 export const spread = signal(0);
 export const focusing = signal(false);
+/** What a screen reader is told about the cube under the keyboard cursor. */
+export const spoken = signal('');
 export const lesson = signal<Lesson | null>(null);
 /** Unfinished dives. The daily has its own place, so neither can overwrite the other. */
 export const saved = signal<SavedRun | null>(readRaw<SavedRun>('run'));
@@ -289,6 +291,7 @@ class Session {
     this.lastTick = performance.now();
     if (this.game.spec.noGuess && !l.proven) say('Too dense to rule out guessing on this one.');
     this.commit(this.game.open(i), i);
+    if (spoken.value) this.tell(i);
   }
 
   private commit(move: Move, i: number) {
@@ -348,6 +351,7 @@ class Session {
     if (!hint.value) return false;
     hint.value = null;
     this.stage.setHint([], [], 'plain');
+    this.showGoal();
     return true;
   }
 
@@ -362,6 +366,19 @@ class Session {
     this.sync();
     this.lastTick = performance.now();
     this.persist();
+    this.teach();
+  }
+
+  /** Describe a cube in words: where it is, and what can be seen of it. */
+  tell(i: number) {
+    if (i < 0) return;
+    const g = this.game, [w, h] = g.topo.dims, s = g.state[i];
+    const at = `Column ${(i % w) + 1}, row ${(Math.floor(i / w) % h) + 1}, layer ${Math.floor(i / (w * h)) + 1}`;
+    const closed = g.hiddenAround(i).length;
+    const what = g.over ? (g.status === 'won' ? 'All clear' : 'You hit a mine')
+      : s === FLAGGED ? 'flagged' : s !== OPEN ? 'closed' : !g.values[i] ? 'open water'
+      : `${g.values[i]}, ${closed ? `touches ${closed} closed ${closed === 1 ? 'cube' : 'cubes'}` : 'done'}${g.canChord(i) ? ', ready to open' : ''}`;
+    spoken.value = `${what}. ${at}.`;
   }
 
   setPeel(depth: number) {
@@ -399,10 +416,16 @@ class Session {
     const next = steps[this.lessonStep] ?? null;
     if (lesson.value !== next) {
       lesson.value = next;
-      const goal = next && tutorialGoal(next, this.game);
-      this.stage.setHint(goal?.cells ?? [], goal?.because ?? [], goal?.tone ?? 'plain');
-      if (goal?.cells.length) this.stage.revealHint();
+      this.stage.setHint([], [], 'plain');
+      this.showGoal();
     }
+  }
+  /** Light up what the current lesson is about, unless a hint is showing. */
+  private showGoal() {
+    const goal = !hint.value && lesson.value && tutorialGoal(lesson.value, this.game);
+    if (!goal) return;
+    this.stage.setHint(goal.cells, goal.because, goal.tone);
+    if (goal.cells.length) this.stage.revealHint();
   }
 
   // ---------------------------------------------------------------- ending

@@ -54,7 +54,7 @@ export class Rig {
   /** Distance at which the whole board fits the free part of the screen. */
   get fitDistance() {
     const v = Math.tan((FOV * Math.PI) / 360);
-    const room = Math.max(0.4, 1 - this.pad.top - this.pad.bottom);
+    const room = Math.max(0.15, 1 - this.pad.top - this.pad.bottom);
     const s = Math.min(v * room, v * this.aspect * 0.94 * (1 - Math.abs(this.pad.left)));
     return (this.radius * 0.94) / Math.sin(Math.atan(s));
   }
@@ -105,9 +105,10 @@ export class Rig {
     const s = this.fitDistance * before * Math.tan((FOV * Math.PI) / 360) * (1 - real);
     if (real < 1) {
       this.goalTarget.addScaledVector(this.right, nx * s * this.aspect).addScaledVector(this.up, ny * s);
-    } else if (this.goalZoom < 1) {
-      this.goalTarget.multiplyScalar(clamp((1 - this.goalZoom) / (1 - before), 0, 1));
-    } else this.goalTarget.set(0, 0, 0);
+    } else {
+      // Zooming out eases back to the middle in step with the zoom, so a jittery pinch does not undo a slide.
+      this.goalTarget.multiplyScalar(real ** -1.6);
+    }
     this.leash();
   }
   /** Slide the view by a screen distance given in fractions of the screen height. */

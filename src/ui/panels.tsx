@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import * as a from '../app/session';
 import { EMPTY_LOG, readRaw, write, type LastDive, type Settings as S } from '../app/store';
@@ -9,20 +9,35 @@ import { SHAPES, SHAPE_NAMES, topology, type ShapeId } from '../core/topology';
 import { THEMES, type ThemeId } from '../render/themes';
 import { Stars } from './App';
 import { Icon } from './icons';
+import { radioKeys } from './keys';
 import { Thumb } from './Thumb';
 
 const { session } = a;
 
 function Choice<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: readonly (readonly [T, string])[]; onPick: (v: T) => void }) {
   return (
-    <div class="choice" role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => <button type="button" key={v} role="radio" aria-checked={v === value} onClick={() => { sound.tick(); onPick(v); }}>{text}</button>)}
+    <div class="choice" role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
+      {options.map(([v, text]) => <button type="button" key={v} role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1} onClick={() => { sound.tick(); onPick(v); }}>{text}</button>)}
     </div>
   );
 }
-const Slider = ({ label, value, min, max, step = 1, show, onInput }: { label: string; value: number; min: number; max: number; step?: number; show?: string; onInput: (v: number) => void }) => (
-  <label class="slider"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} style={{ '--at': `${((value - min) / (max - min)) * 100}%` }} onInput={(e) => onInput(+e.currentTarget.value)} /><output>{show ?? value}</output></label>
-);
+function Slider({ label, hide, value, min, max, step = 1, show, onInput }: { label: string; hide?: boolean; value: number; min: number; max: number; step?: number; show?: string; onInput: (v: number) => void }) {
+  // A swipe that starts on the slider but turns out to scroll the panel must not leave a new value behind.
+  const before = useRef(value);
+  return (
+    <label class="slider">
+      {!hide && <span>{label}</span>}
+      <input
+        type="range" min={min} max={max} step={step} value={value} aria-label={label} aria-valuetext={show}
+        style={{ '--at': `${((value - min) / (max - min)) * 100}%` }}
+        onPointerDown={() => { before.current = value; }}
+        onPointerCancel={() => { if (before.current !== value) onInput(before.current); }}
+        onInput={(e) => onInput(+e.currentTarget.value)}
+      />
+      <output>{show ?? value}</output>
+    </label>
+  );
+}
 
 // ------------------------------------------------------------------ free dive
 
@@ -51,9 +66,9 @@ export function Dive() {
           <Slider label="Mines" min={1} max={cap} value={mines} onInput={setMines} />
         </div>
       )}
-      <div class="shapes" role="radiogroup" aria-label="Shape">
+      <div class="shapes" role="radiogroup" aria-label="Shape" onKeyDown={radioKeys}>
         {SHAPES.map((s) => (
-          <button type="button" key={s} role="radio" aria-checked={s === shape} onClick={() => { sound.tick(); setShape(s); }}><Thumb shape={s} dims={[8, 8, 8]} /><span>{SHAPE_NAMES[s]}</span></button>
+          <button type="button" key={s} role="radio" aria-checked={s === shape} tabIndex={s === shape ? 0 : -1} onClick={() => { sound.tick(); setShape(s); }}><Thumb shape={s} dims={[8, 8, 8]} /><span>{SHAPE_NAMES[s]}</span></button>
         ))}
       </div>
       <div class="launch">
@@ -141,11 +156,11 @@ export function Settings() {
   const s = a.settings.value;
   return (
     <div class="settings">
-      <div class="themes" role="radiogroup" aria-label="Theme">
+      <div class="themes" role="radiogroup" aria-label="Theme" onKeyDown={radioKeys}>
         {(['auto', ...Object.keys(THEMES)] as ('auto' | ThemeId)[]).map((t) => {
           const [x, y] = t === 'auto' ? [THEMES.chart, THEMES.night] : [THEMES[t], THEMES[t]];
           return (
-            <button key={t} role="radio" aria-checked={s.theme === t} onClick={() => { a.set('theme', t); sound.tick(); }}>
+            <button key={t} role="radio" aria-checked={s.theme === t} tabIndex={s.theme === t ? 0 : -1} onClick={() => { a.set('theme', t); sound.tick(); }}>
               <svg viewBox="0 0 60 40" aria-hidden="true"><path fill={x.water[1]} d="M0 0h60L0 40z" /><path fill={y.water[1]} d="M60 0v40H0z" /><path fill={x.cube} d="m30 9 11 6-11 6-11-6z" /><path fill={x.cubeShade} d="m19 15 11 6v12l-11-6z" /><path fill={y.flag} d="m41 15-11 6v12l11-6z" /></svg>
               <span>{t === 'auto' ? 'Match device' : THEMES[t].name}</span>
             </button>
@@ -155,12 +170,12 @@ export function Settings() {
       <h3>Controls</h3>
       <Row name="Two-finger swipe or wheel" about="Auto tells a trackpad from a mouse"><Choice label="Scrolling" value={s.scroll} options={[['auto', 'Auto'], ['orbit', 'Turn'], ['zoom', 'Zoom']]} onPick={(v) => a.set('scroll', v)} /></Row>
       <Toggle k="invert" name="Reverse swipe direction" />
-      <Row name="Turning speed"><Slider label="" min={0.4} max={2} step={0.1} value={s.sensitivity} show={`${Math.round(s.sensitivity * 100)}%`} onInput={(v) => a.set('sensitivity', v)} /></Row>
+      <Row name="Turning speed"><Slider hide label="Turning speed" min={0.4} max={2} step={0.1} value={s.sensitivity} show={`${Math.round(s.sensitivity * 100)}%`} onInput={(v) => a.set('sensitivity', v)} /></Row>
       <h3>Play</h3>
       <Toggle k="noGuess" name="No guessing" about="Every new board can be solved by logic alone" />
       <Toggle k="plainNumbers" name="Single-colour numbers" about="Tell them apart by shape, not colour" />
       <h3>Sound and motion</h3>
-      <Row name="Volume"><Slider label="" min={0} max={1} step={0.05} value={s.volume} show={`${Math.round(s.volume * 100)}%`} onInput={(v) => { a.set('volume', v); sound.tick(); }} /></Row>
+      <Row name="Volume"><Slider hide label="Volume" min={0} max={1} step={0.05} value={s.volume} show={`${Math.round(s.volume * 100)}%`} onInput={(v) => { a.set('volume', v); sound.tick(); }} /></Row>
       <Toggle k="ambience" name="Underwater ambience" />
       {'vibrate' in navigator && a.coarse.value && <Toggle k="haptics" name="Vibration" />}
       <Row name="Motion"><Choice label="Motion" value={s.motion} options={[['auto', 'Auto'], ['full', 'Full'], ['reduced', 'Reduced']]} onPick={(v) => a.set('motion', v)} /></Row>

@@ -8,6 +8,7 @@ import { SHAPE_NAMES } from '../core/topology';
 import { readRaw, type RunKind } from '../app/store';
 import { sound } from '../audio/sound';
 import { Icon } from './icons';
+import { radioKeys } from './keys';
 import { Dive, Expedition, Help, Logbook, Pause, Settings } from './panels';
 
 const { session } = a;
@@ -17,6 +18,7 @@ export const App = () => (
     {a.screen.value === 'title' ? <Title /> : <Hud />}
     <Sheet />
     <Toast />
+    <p class="unseen" role="status" aria-live="polite">{a.spoken.value}</p>
   </>
 );
 
@@ -85,14 +87,14 @@ function Hud() {
         <button class="round" aria-label="New board" title="New board (N)" onClick={() => session.again()}><Icon name="again" /></button>
       </div>
       <div class="bar" aria-hidden="true"><i style={{ transform: `scaleX(${a.progress.value})` }} /></div>
-      {!over && a.peelMax.value > 0 && <DepthGauge />}
+      {!over && a.peelMax.value > 0 && !a.lesson.value?.goal && <DepthGauge />}
       <div class="bottom">
         <Note />
         {over ? <Outcome /> : (
           <div class="dock">
-            <div class="tools" role="radiogroup" aria-label="Tap action" data-tool={a.tool.value}>
-              <button role="radio" aria-checked={a.tool.value === 'open'} title="Open (T to switch)" onClick={pick('open')}><Icon name="open" /><span>Open</span></button>
-              <button role="radio" aria-checked={a.tool.value === 'mark'} title={`${mark} (T to switch)`} onClick={pick('mark')}><Icon name={sweep ? 'defuse' : 'flag'} /><span>{mark}</span></button>
+            <div class="tools" role="radiogroup" aria-label="Tap action" data-tool={a.tool.value} onKeyDown={radioKeys}>
+              <button role="radio" aria-checked={a.tool.value === 'open'} tabIndex={a.tool.value === 'open' ? 0 : -1} title="Open (T to switch)" onClick={pick('open')}><Icon name="open" /><span>Open</span></button>
+              <button role="radio" aria-checked={a.tool.value === 'mark'} tabIndex={a.tool.value === 'mark' ? 0 : -1} title={`${mark} (T to switch)`} onClick={pick('mark')}><Icon name={sweep ? 'defuse' : 'flag'} /><span>{mark}</span></button>
             </div>
             <button class="aid" aria-pressed={a.spread.value > 0} title="Pull the cubes apart (X)" onClick={() => session.setSpread(a.spread.value ? 0 : 0.7)}><Icon name="spread" /><span>Spread</span></button>
             <button class="aid" title="Show the next move (H)" onClick={() => session.askHint()}><Icon name="hint" /><span>Hint</span></button>
@@ -135,11 +137,11 @@ function DepthGauge() {
 /** One line of help at a time: a lesson, a hint, or what the lens is doing. */
 function Note() {
   const lesson = a.lesson.value, h = a.hint.value;
+  if (h) return <section class="note hint" key={h.text} aria-live="polite"><p>{h.text}</p><button class="x" aria-label="Dismiss hint" onClick={() => session.clearHint()}><Icon name="close" /></button></section>;
   if (lesson) {
     const n = TUTORIAL.lessons.indexOf(lesson) + 1;
     return <section class="note" key={lesson.title} aria-live="polite"><small>{n} of {TUTORIAL.lessons.length}</small><h2>{lesson.title}</h2><p>{lesson.text(a.pointer.value)}</p></section>;
   }
-  if (h) return <section class="note" key={h.text} aria-live="polite"><p>{h.text}</p><button class="x" aria-label="Dismiss hint" onClick={() => session.clearHint()}><Icon name="close" /></button></section>;
   if (a.focusing.value) return <section class="note slim"><button onClick={() => session.unfocus()}>Show the whole block</button></section>;
   return null;
 }
@@ -193,10 +195,13 @@ const SHEETS: Record<Exclude<a.Panel, null>, [string, () => ComponentChildren]> 
 function Sheet() {
   const p = a.panel.value;
   const ref = useRef<HTMLDialogElement>(null);
+  // Closing takes the dialog out of the page, so hand the focus back by hand.
   useEffect(() => {
-    const d = ref.current;
-    if (p && d && !d.open) d.showModal();
-  }, [p]);
+    if (!p) return;
+    const from = document.activeElement as HTMLElement | null;
+    ref.current?.showModal();
+    return () => { (from?.isConnected && from !== document.body ? from : document.getElementById('stage'))?.focus({ preventScroll: true }); };
+  }, [!p]);
   if (!p) return null;
   const [name, Body] = SHEETS[p];
   const close = () => { a.panel.value = null; };

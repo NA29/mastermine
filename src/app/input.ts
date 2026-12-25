@@ -51,6 +51,12 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     if (turned > 0.9) { turned = 0; session.teach(true); }
   };
   const cancelHold = () => { clearTimeout(hold); hold = 0; ring.classList.remove('on'); stage.press(-1); };
+  /** Measure a pinch afresh from the two fingers that lead it. */
+  const spanFingers = () => {
+    const [a, b] = [...fingers.values()] as [Finger, Finger];
+    gap = Math.hypot(a.x - b.x, a.y - b.y);
+    mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
   const setCursor = (i: number) => { cursor = i; stage.hover(i); };
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -65,9 +71,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       rig.halt();
       rig.release();
       mode = 'pinch';
-      const [a, b] = [...fingers.values()] as [Finger, Finger];
-      gap = Math.hypot(a.x - b.x, a.y - b.y);
-      mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      spanFingers();
       return;
     }
     if (fingers.size > 2) return;
@@ -136,7 +140,8 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
         const rest = [...fingers.values()][0]!;
         rest.x0 = rest.x; rest.y0 = rest.y;
         mode = 'spent';
-      } else if (!fingers.size) mode = 'idle';
+      } else if (fingers.size > 1) spanFingers();
+      else mode = 'idle';
       return;
     }
     if (fingers.size) return;
@@ -144,7 +149,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     if (was === 'orbit') {
       const a = trail[0]!, b = trail.at(-1)!;
       const dt = (b.t - a.t) / 1000;
-      const fresh = e.timeStamp - b.t < 60 && dt > 0.008;
+      const fresh = !cancelled && e.timeStamp - b.t < 60 && dt > 0.008;
       rig.release(fresh ? (-(b.x - a.x) / dt) * speed() : 0, fresh ? ((b.y - a.y) / dt) * speed() : 0);
       return;
     }
@@ -209,6 +214,13 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
   };
   for (const n of ['gesturestart', 'gesturechange', 'gestureend']) addEventListener(n, gesture, { passive: false });
 
+  // Show that the board has the keyboard, but only to someone who got here with Tab.
+  let tabbed = false;
+  addEventListener('keydown', (e) => { tabbed = e.key === 'Tab'; }, { capture: true });
+  addEventListener('pointerdown', () => { tabbed = false; canvas.classList.remove('tabbed'); }, { capture: true });
+  canvas.addEventListener('focus', () => canvas.classList.toggle('tabbed', tabbed));
+  canvas.addEventListener('blur', () => canvas.classList.remove('tabbed'));
+
   const held = new Set<string>();
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -237,13 +249,14 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       e.preventDefault();
       hovering = false;
       setCursor(e.shiftKey ? stage.step(cursor, 0, 0, arrow[1]) : stage.step(cursor, arrow[0], arrow[1], 0));
+      session.tell(cursor);
       return;
     }
     if ('wasd'.includes(k)) { held.add(k); return; }
     if (e.repeat && k !== '+' && k !== '=' && k !== '-') return;
     switch (k) {
-      case ' ': case 'Enter': e.preventDefault(); if (target >= 0) session.primary(target, false); break;
-      case 'f': if (target >= 0) session.secondary(target); break;
+      case ' ': case 'Enter': e.preventDefault(); if (target >= 0) { session.primary(target, false); if (target === cursor) session.tell(cursor); } break;
+      case 'f': if (target >= 0) { session.secondary(target); if (target === cursor) session.tell(cursor); } break;
       case 'h': session.askHint(); break;
       case 'e': session.setPeel(peel.value + 1); break;
       case 'q': session.setPeel(peel.value - 1); break;

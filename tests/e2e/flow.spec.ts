@@ -15,11 +15,46 @@ test('the lesson teaches, step by step, to the end', async ({ page }) => {
   const n = await page.evaluate(() => [...window.fathom.stage.hintBecause][0]);
   await click(n);
   await title('Flag the mine');
-  await click(await page.evaluate(() => [...window.fathom.stage.hintCells][0]), 'right');
+  // Get it wrong first: the lesson has to pick up where it was.
+  const mine = await page.evaluate(() => [...window.fathom.stage.hintCells][0]);
+  await click(mine);
+  await page.getByRole('button', { name: 'Take it back' }).click();
+  await title('Flag the mine');
+  expect(await page.evaluate(() => [...window.fathom.stage.hintCells])).toEqual([mine]);
+  await click(mine, 'right');
   await title('Open the rest');
   await click(await page.evaluate(() => [...window.fathom.stage.hintBecause][0]));
   await title('Finish the dive');
   expect(await app(page, 'status')).toBe('playing');
+  await page.keyboard.press('h');
+  await expect(page.getByRole('button', { name: 'Dismiss hint' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await title('Finish the dive');
+});
+
+test('keyboard alone: menus, focus, and a board that speaks', async ({ page }) => {
+  await visit(page);
+  const open = page.getByRole('button', { name: /Free dive/ });
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.getByRole('radio', { name: 'Easy' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Medium' })).toBeFocused();
+  await expect(page.getByRole('radio', { name: 'Medium' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Dive', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await settle(page);
+  const says = (t: RegExp) => expect(page.locator('.unseen')).toHaveText(t);
+  await page.keyboard.press('ArrowRight');
+  await says(/^closed\. Column \d, row \d, layer \d\.$/);
+  await page.keyboard.press('f');
+  await says(/^flagged/);
+  await page.keyboard.press('f');
+  await page.keyboard.press('Space');
+  await expect.poll(() => app(page, 'status')).toBe('playing');
 });
 
 test('an unfinished dive survives a reload', async ({ page }) => {
