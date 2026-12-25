@@ -12,6 +12,8 @@ async function playToTheEnd(page: import('@playwright/test').Page) {
   let peeled = 0;
   for (let turn = 0; turn < 160 && (await app(page, 'status')) === 'playing'; turn++) {
     await page.keyboard.press('h');
+    // Wait for the view to stop turning, as anyone would before clicking.
+    await page.waitForFunction(() => { const r = window.determine.stage.rig; return Math.abs(r.goalYaw - r.yaw) + Math.abs(r.goalPitch - r.pitch) < 0.004; });
     const h = await app(page, 'hint');
     expect(h.kind).not.toBe('none');
     let at = null, cell = -1;

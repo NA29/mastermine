@@ -89,7 +89,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     if (!playing()) return;
     canvas.setPointerCapture(e.pointerId);
     pointer.value = e.pointerType === 'touch' ? 'touch' : pointer.value === 'touch' ? (/Mac/.test(navigator.userAgent) ? 'trackpad' : 'mouse') : pointer.value;
-    const wasSpinning = rig.spinning;
+    const wasSpinning = rig.spinning || rig.turning;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, button: e.ctrlKey && e.button === 0 ? 2 : e.button, kind: e.pointerType });
     if (fingers.size === 2) {
       cancelHold();

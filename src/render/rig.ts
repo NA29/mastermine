@@ -70,6 +70,10 @@ export class Rig {
   get spinning() {
     return Math.abs(this.vYaw) + Math.abs(this.vPitch) > 0.9;
   }
+  /** Turning by itself, to show something. What is under the pointer now is not what was a moment ago. */
+  get turning() {
+    return this.follow === 7 && Math.abs(this.goalYaw - this.yaw) + Math.abs(this.goalPitch - this.pitch) > 0.12;
+  }
   get settled() {
     return !this.grabbed && Math.abs(this.vYaw) + Math.abs(this.vPitch) < 1e-3 && this.trauma < 1e-3 && !this.drift &&
       Math.abs(this.goalYaw - this.yaw) + Math.abs(this.goalPitch - this.pitch) < 2e-4 &&

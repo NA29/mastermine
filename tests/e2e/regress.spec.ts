@@ -243,3 +243,14 @@ test('everyone turns up for the photo in Defuse', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'All clear' })).toBeVisible({ timeout: 8000 });
   expect(await page.evaluate(() => { const s = window.determine.stage; return [s.photo.filter((p: number) => p === 1).length, s.shown.filter((x: number) => x === 0 || x === 2).length]; })).toEqual([10, 0]);
 });
+
+test('a click while the view turns by itself opens nothing', async ({ page }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  const before = await state(page);
+  await page.evaluate(() => { const r = window.determine.stage.rig; r.face(r.yaw + 2, 0.5); });
+  await page.mouse.click(720, 450);
+  expect(await state(page)).toBe(before);
+  await settle(page);
+  await page.mouse.move(724, 452);
+  expect(await page.evaluate(() => window.determine.stage.rig.turning)).toBe(false);
+});
