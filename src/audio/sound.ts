@@ -143,9 +143,13 @@ export class Sound {
     this.tone({ hz: f, type: 'triangle', len: 0.3, vol: 0.13, pan, wet: 0.5 });
     this.tone({ hz: f * 2, type: 'square', len: 0.07, vol: 0.025, pan, wet: 0.4 });
   }
+  shutter() {
+    this.hiss({ hz: 4200, q: 1.5, len: 0.03, vol: 0.45, wet: 0.2 });
+    this.hiss({ hz: 2600, q: 1.5, at: 0.07, len: 0.05, vol: 0.4, wet: 0.2 });
+  }
   win() {
-    [0, 2, 4, 5, 7, 9].forEach((s, k) => this.tone({ hz: note(s, 293.66), at: k * 0.09, len: 1.8, vol: 0.12, wet: 0.9, type: 'triangle', pan: (k - 2.5) * 0.18 }));
-    [0, 4, 5].forEach((s) => this.tone({ hz: note(s, 146.83), at: 0.55, len: 3, vol: 0.1, wet: 0.8, attack: 0.15 }));
+    [0, 2, 4, 5, 7, 9].forEach((s, k) => this.tone({ hz: note(s, 293.66), at: k * 0.09, len: 0.7, vol: 0.13, wet: 0.5, type: 'triangle', pan: (k - 2.5) * 0.18 }));
+    [0, 4, 5].forEach((s) => this.tone({ hz: note(s, 146.83), at: 0.55, len: 1.4, vol: 0.1, wet: 0.5, attack: 0.04 }));
   }
 }
 export const sound = new Sound();

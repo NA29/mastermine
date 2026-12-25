@@ -19,6 +19,8 @@ export interface Deduction {
   mines: number[];
   /** The open numbers that justify it. */
   because: number[];
+  /** For compare: how many more mines the first number needs than the second. */
+  extra?: number;
 }
 
 /**
@@ -45,7 +47,8 @@ export class Solver {
 
   private constraint(i: number): Constraint | null {
     const { known, topo } = this.view;
-    if (known[i]! <= 0) return null;
+    // While building, a 0 has already opened everything around it. A player may have flagged a cube there first.
+    if (known[i]! < 0 || (!known[i] && this.effort === 'light')) return null;
     let need = known[i]!;
     const cells: number[] = [];
     for (const n of topo.neighbors[i]!) {
@@ -111,7 +114,7 @@ export class Solver {
           const mines = a.cells.filter((c) => !inB.has(c));
           const safe = b.cells.filter((c) => this.stamp[c] !== t);
           if (!mines.length && !safe.length) continue;
-          const d: Deduction = { rule: 'compare', safe, mines, because: [a.from, b.from] };
+          const d: Deduction = { rule: 'compare', safe, mines, because: [a.from, b.from], extra: a.need - b.need };
           const size = a.cells.length + b.cells.length;
           if (!best || size < bestSize) { best = d; bestSize = size; }
         }

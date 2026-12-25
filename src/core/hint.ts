@@ -39,12 +39,18 @@ function why(d: Deduction, game: Game): string {
   switch (d.rule) {
     case 'number': {
       const n = v(d.because[0]!);
+      if (!n) return 'An empty space touches no mines.';
       return d.mines.length
         ? `The ${n} has just enough closed cubes left for its ${plural(n, 'mine')}.`
         : `The ${n} already has ${n === 1 ? 'its mine' : `all ${n} of its mines`}.`;
     }
-    case 'compare':
-      return `Compare the ${v(d.because[0]!)} with the ${v(d.because[1]!)}: they share cubes, so one limits the other.`;
+    case 'compare': {
+      const a = v(d.because[0]!), b = v(d.because[1]!), k = d.extra ?? 0;
+      const [first, second] = a === b ? [`One ${a}`, `the other ${b}`] : [`The ${a}`, `the ${b}`];
+      return k
+        ? `${first} needs ${k} more ${k === 1 ? 'mine' : 'mines'} than ${second}, and only ${plural(k, 'cube')} ${k === 1 ? 'touches' : 'touch'} it alone.`
+        : `${first} shares all its closed cubes with ${second}, and both need the same number of mines. They must be in the shared cubes.`;
+    }
     case 'cases':
       return `Every way to satisfy ${d.because.length > 1 ? `these ${d.because.length} numbers` : 'this number'} agrees.`;
     case 'count':

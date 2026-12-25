@@ -23,6 +23,12 @@ class Ring {
     this.hi = Math.max(this.hi, i);
     this.busyUntil = Math.max(this.busyUntil, until);
   }
+  clear() {
+    (this.attrs[0]!.array as Float32Array).fill(-1e3);
+    this.lo = 0;
+    this.hi = this.count - 1;
+    this.busyUntil = 0;
+  }
   flush() {
     if (this.hi < 0) return;
     for (const a of this.attrs) {
@@ -98,5 +104,6 @@ export class Particles {
     }
   }
 
+  clear() { this.shardRing.clear(); this.smokeRing.clear(); }
   flush() { this.shardRing.flush(); this.smokeRing.flush(); }
 }

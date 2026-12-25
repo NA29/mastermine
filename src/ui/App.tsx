@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useComputed } from '@preact/signals';
 import * as a from '../app/session';
 import { TUTORIAL } from '../app/tutorial';
-import { MISSIONS, daily, dayKey } from '../core/levels';
+import { MISSIONS, daily } from '../core/levels';
 import { SHAPE_NAMES } from '../core/topology';
 import { readRaw, type RunKind } from '../app/store';
 import { sound } from '../audio/sound';
@@ -26,7 +26,7 @@ export const App = () => (
 
 function Title() {
   const taught = !!readRaw('taught') || Object.keys(a.log.value.entries).length > 0;
-  const today = new Date(), day = daily(dayKey(today));
+  const day = daily(a.today.value);
   const done = a.log.value.dailies[day.day];
   const streak = a.dailyStreak();
   const cleared = Object.keys(a.log.value.stars).length;
@@ -44,7 +44,7 @@ function Title() {
         {!taught && <button class={`key ${run ? '' : 'lead'} wide`} onClick={() => session.tutorial()}><Icon name="open" /><span>Learn to play<small>Two minutes</small></span></button>}
         <button class={`key ${run || !taught ? '' : 'lead'} ${taught ? 'wide' : ''}`} onClick={go('new')}><Icon name="flag" /><span>New game</span></button>
         <button class="key" onClick={() => session.daily()}>
-          <b class="big n1">{today.getDate()}</b>
+          <b class="big n1">{+day.day.slice(-2)}</b>
           <span>Daily<small>{a.dailyWaiting() ? `In progress, ${a.formatTime(a.savedDaily.value!.seconds)}` : done ? `${a.formatTime(done.time)}${streak > 1 ? `, day ${streak}` : ''}` : shape}</small></span>
         </button>
         <button class="key" onClick={go('missions')}><b class="big n2">{cleared || MISSIONS.length}</b><span>Missions<small>{cleared ? `of ${MISSIONS.length} done` : 'to clear'}</small></span></button>
@@ -186,7 +186,8 @@ function Outcome() {
         </div>
       </div>
       <div class="acts">
-        {!r.won && <button onClick={() => session.rewind()}><Icon name="back" />Take it back</button>}
+        {!r.won && !a.revealed.value && <><button onClick={() => session.rewind()}><Icon name="back" />Take it back</button><button onClick={() => session.showMines()}>Show the mines</button></>}
+        {r.won && k.kind === 'free' && <button onClick={() => { a.panel.value = 'new'; }}>Change block</button>}
         {k.kind === 'daily' && <button onClick={share}><Icon name="share" />Share</button>}
         {r.won && k.kind === 'tutorial' ? <button class="lead" onClick={() => { a.panel.value = 'new'; }}>New game</button>
           : r.won && next ? <><button onClick={() => session.again()}>{again}</button><button class="lead" onClick={() => session.mission(next.id)}>Next: {next.name}</button></>
@@ -218,7 +219,8 @@ function Sheet() {
     return () => { (from?.isConnected && from !== document.body ? from : document.getElementById('stage'))?.focus({ preventScroll: true }); };
   }, [!p]);
   if (!p) return null;
-  const [name, Body] = SHEETS[p];
+  const [title, Body] = SHEETS[p];
+  const name = p === 'pause' && a.result.value ? 'Menu' : title;
   const close = () => { a.panel.value = null; };
   return (
     <dialog ref={ref} class="sheet" aria-label={name} onCancel={(e) => { e.preventDefault(); close(); }} onClose={close} onPointerDown={(e) => { if (e.target === ref.current) close(); }}>
@@ -232,5 +234,6 @@ function Sheet() {
 
 function Toast() {
   const t = a.toast.value;
-  return <div class="toasts" role="status">{t && <p key={t.id}>{t.text}</p>}</div>;
+  if (a.blind.value) return <div class="toasts" role="status"><p>The graphics were interrupted. One moment.</p></div>;
+  return <div class="toasts" role="status">{t && <p key={t.id}>{t.text}{t.undo && <button onClick={t.undo}>Undo</button>}</p>}</div>;
 }

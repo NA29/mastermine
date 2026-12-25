@@ -1,5 +1,6 @@
+import { effect } from '@preact/signals';
 import type { Stage } from '../render/stage';
-import { panel, peel, pointer, result, screen, session, settings, spread, tense, tool } from './session';
+import { blind, board, panel, peel, pointer, result, screen, session, settings, spread, tense, tool } from './session';
 import { sound } from '../audio/sound';
 
 const HOLD_MS = 340;
@@ -7,14 +8,25 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 
 interface Finger { x: number; y: number; x0: number; y0: number; button: number; kind: string }
 
+/** How far the browser is zoomed in, which scales scroll distances but not wheelDelta. */
+const pageZoom = () => {
+  const z = outerWidth / innerWidth;
+  return z > 0.24 && z < 5.2 ? z : 1;
+};
+
 /** Tell a trackpad from a wheel by how it scrolls. Exported for tests. */
-export function looksLikeTrackpad(e: { deltaMode: number; deltaX: number; deltaY: number; wheelDeltaY?: number }): boolean | null {
+export function looksLikeTrackpad(e: { deltaMode: number; deltaX: number; deltaY: number; wheelDeltaY?: number }, zoom = 1): boolean | null {
   if (e.deltaMode !== 0) return false;
   if (e.deltaX !== 0 && e.deltaY !== 0) return true;
   const w = e.wheelDeltaY;
-  // Trackpads report exactly -3 per pixel; wheels report steps of 120 whatever the pixel distance.
-  if (w && w !== -3 * e.deltaY && Math.abs(w) % 120 === 0) return false;
-  if (w && w === -3 * e.deltaY && Math.abs(e.deltaY) < 40) return true;
+  if (w && e.deltaY) {
+    // Trackpads report 3 per pixel, times the page zoom. Wheels report steps of 120 whatever the distance.
+    const ratio = -w / e.deltaY;
+    const fine = [1, zoom].some((z) => Math.abs(ratio / (3 * z) - 1) < 0.04);
+    if (!fine && Math.abs(w) % 120 === 0) return false;
+    if (fine && Math.abs(e.deltaY) < 40) return true;
+    if (fine) return null;
+  }
   if (!Number.isInteger(e.deltaY)) return false;
   return null;
 }
@@ -42,7 +54,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2];
   };
   const pick = (x: number, y: number) => stage.pick(...ndc(x, y));
-  const playing = () => screen.value === 'play' && !panel.value;
+  const playing = () => screen.value === 'play' && !panel.value && !blind.value;
   const speed = () => (4.6 / Math.min(innerWidth, innerHeight * 1.2)) * settings.value.sensitivity * Math.max(0.4, Math.min(1, 1 / rig.zoomLevel) ** 0.6);
 
   const spin = (dx: number, dy: number) => {
@@ -57,7 +69,20 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     gap = Math.hypot(a.x - b.x, a.y - b.y);
     mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   };
-  const setCursor = (i: number) => { cursor = i; stage.hover(i); };
+  const setCursor = (i: number) => { cursor = i; stage.hover(i, i >= 0); };
+  /** Forget whatever was going on: the board it was meant for is gone. */
+  const abandon = () => {
+    cancelHold();
+    mode = fingers.size ? 'spent' : 'idle';
+    downOn = -1;
+    cursor = -1;
+    rig.release();
+    canvas.classList.remove('grabbing');
+  };
+  effect(() => { if (board.value) abandon(); });
+  effect(() => { if (peel.value >= 0 && cursor >= 0 && !stage.reachable(cursor)) setCursor(-1); });
+  /** The last click that opened something. A second one right on top of it is half of a double-click. */
+  let opened = { t: -1e9, x: 0, y: 0 };
 
   canvas.addEventListener('pointerdown', (e) => {
     sound.unlock();
@@ -116,7 +141,8 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       if (Math.hypot(f.x - f.x0, f.y - f.y0) < slack) return;
       cancelHold();
       mode = f.button === 0 && !e.shiftKey ? 'orbit' : 'pan';
-      setCursor(-1);
+      cursor = -1;
+      stage.hover(-1);
       if (mode === 'orbit') rig.grab();
       canvas.classList.add('grabbing');
     }
@@ -154,9 +180,11 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       return;
     }
     if (was !== 'maybe' || cancelled) return;
-    const i = pick(f.x, f.y);
-    // The press and the release must agree, or the click meant something else.
-    if (i !== downOn) return;
+    // What was pressed is what was meant, even if the view was still gliding or the hand slipped a little.
+    const i = downOn;
+    if (i >= 0 && !stage.reachable(i)) return;
+    if (e.timeStamp - opened.t < 400 && Math.hypot(f.x - opened.x, f.y - opened.y) < 12) return;
+    if (f.button === 0 && i >= 0 && (session.game.canChord(i) || (tool.value === 'open' && session.game.state[i] === 0))) opened = { t: e.timeStamp, x: f.x, y: f.y };
     if (f.button === 1) rig.resetView();
     else if (f.button === 2) session.secondary(i);
     else session.primary(i);
@@ -173,7 +201,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
 
   addEventListener('wheel', (e) => {
     if (!(e.target instanceof Element) || !e.target.closest('[data-scroll]')) e.preventDefault();
-    if (e.target !== canvas || !playing()) return;
+    if (!playing()) return;
     const at = ndc(e.clientX, e.clientY);
     const unit = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 400 : 1;
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
@@ -188,7 +216,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     const want = settings.value.scroll;
     if (want !== 'auto') wheelKind = want;
     else {
-      const pad = looksLikeTrackpad(e as unknown as Parameters<typeof looksLikeTrackpad>[0]);
+      const pad = looksLikeTrackpad(e as unknown as Parameters<typeof looksLikeTrackpad>[0], pageZoom());
       // Decide once per gesture; a sideways swipe settles it for good.
       if (e.timeStamp - wheelAt > 250) {
         if (pad !== null) wheelKind = pad ? 'orbit' : 'zoom';
@@ -243,7 +271,8 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     // Let a focused button or slider keep its own keys.
     const control = el.closest?.('button, input, [role=slider]');
     if (control && (k === ' ' || k === 'Enter' || k.startsWith('Arrow'))) return;
-    const target = hovering && mouse && cursor < 0 ? pick(mouse.x, mouse.y) : cursor;
+    const aimed = hovering && mouse && cursor < 0 ? pick(mouse.x, mouse.y) : cursor;
+    const target = aimed >= 0 && stage.reachable(aimed) ? aimed : -1;
     const arrow = ARROWS[k];
     if (arrow) {
       e.preventDefault();
@@ -269,7 +298,12 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     }
   });
   addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
-  addEventListener('blur', () => { held.clear(); fingers.clear(); mode = 'idle'; cancelHold(); rig.release(); });
+  addEventListener('blur', () => { held.clear(); fingers.clear(); abandon(); });
+  // A button clicked with the mouse should not hold on to the keyboard: Space belongs to the cube being pointed at.
+  addEventListener('click', (e) => {
+    const b = e.detail && e.target instanceof Element ? e.target.closest<HTMLElement>('#ui button') : null;
+    if (b && !b.closest('dialog')) b.blur();
+  });
 
   return {
     frame(dt) {

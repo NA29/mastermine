@@ -99,7 +99,8 @@ export class Rig {
   /** factor < 1 moves closer. nx, ny: the screen point (-1..1) to keep still. */
   zoomBy(factor: number, nx = 0, ny = 0) {
     const before = this.goalZoom;
-    this.goalZoom = clamp(before * factor, 0.16, 1.5);
+    // Close enough to read one cube, never inside it.
+    this.goalZoom = clamp(before * factor, Math.min(before, Math.max(0.16, 5 / this.fitDistance)), 1.5);
     const real = this.goalZoom / before;
     this.axes();
     const s = this.fitDistance * before * Math.tan((FOV * Math.PI) / 360) * (1 - real);

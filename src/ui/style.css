@@ -168,6 +168,7 @@ h1, h2, h3 { font-weight: 800; font-stretch: 112%; line-height: 1.1; letter-spac
 
 .toasts { position: absolute; inset: calc(78px + var(--safe-t)) 0 auto; display: grid; place-items: center; pointer-events: none !important; padding: 0 16px; }
 .toasts p { background: var(--ink); color: var(--face); font-weight: 600; padding: 9px 15px; animation: rise 0.2s; }
+.toasts button { pointer-events: auto; margin: -9px -15px -9px 8px; padding: 0 16px; min-height: 44px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Panels --------------------------------------------------------------- */
 .sheet { border: 0; padding: 0; background: none; color: inherit; margin: auto; max-width: none; max-height: none; width: min(640px, calc(100vw - 32px)); overflow: visible; }

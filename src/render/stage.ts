@@ -30,6 +30,7 @@ export type Cue =
   | { t: 'boom'; i: number }
   | { t: 'chain'; i: number }
   | { t: 'home' }
+  | { t: 'photo' }
   | { t: 'cool'; k: number; i: number };
 
 interface Pending { at: number; run: () => void }
@@ -95,6 +96,10 @@ export class Stage {
   private hintTone: Tone = 'plain';
   /** Cubes that stay full size around a buried hint. */
   private hintLens: Set<number> | null = null;
+  /** Cubes in front of the keyboard cursor, shrunk so it is never out of sight. */
+  private cut: Set<number> | null = null;
+  private secret = true;
+  private readonly defused: number[] = [];
   private pressed = -1;
   private peel: Peel | null = null;
   private ended: 'won' | 'lost' | null = null;
@@ -224,7 +229,10 @@ export class Stage {
     this.blast = null;
     this.pulses = [];
     this.hovered = this.focused = this.pressed = -1;
-    this.hintCells.clear(); this.hintBecause.clear(); this.hintLens = null;
+    this.hintCells.clear(); this.hintBecause.clear(); this.hintLens = this.cut = null;
+    this.secret = true;
+    this.defused.length = 0;
+    this.particles.clear();
     this.peel = null;
     this.bookmark = null;
     this.ended = null;
@@ -276,9 +284,10 @@ export class Stage {
 
   // ---------------------------------------------------------------- view
 
-  hover(i: number) {
-    if (this.hovered === i) return;
+  hover(i: number, byKey = false) {
+    if (this.hovered === i && byKey === !!this.cut) return;
     this.hovered = i;
+    this.cut = byKey && i >= 0 ? this.inFront(i) : null;
     this.retarget();
   }
   press(i: number) {
@@ -314,15 +323,18 @@ export class Stage {
     const cells = [...this.hintCells], why = [...this.hintBecause];
     const { rig } = this;
     let best = { score: -Infinity, seen: 0, yaw: rig.yaw, pitch: rig.pitch };
-    const look = (yaw: number, pitch: number) => {
+    const look = (yaw: number, pitch: number, bonus = 0) => {
       const seen = cells.filter((c) => this.clearFrom(c, yaw, pitch)).length;
       const reasons = why.length ? why.filter((c) => this.clearFrom(c, yaw, pitch)).length / why.length : 0;
       const turn = Math.abs(((yaw - rig.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) + Math.abs(pitch - rig.pitch);
-      const score = (seen ? 3 : 0) + seen / cells.length + reasons - turn * 0.4;
+      // Three-quarter views from above read best. Edge-on ones stack the numbers, and from below people get lost.
+      const pose = 0.5 * Math.sin(2 * yaw) ** 2 - (pitch < 0 ? 0.8 : 0) - (Math.abs(pitch) > 1.1 ? 0.3 : 0);
+      const score = (seen ? 3 : 0) + seen / cells.length + reasons + pose + bonus - turn * 0.4;
       if (score > best.score) best = { score, seen, yaw, pitch };
     };
-    look(rig.yaw, rig.pitch);
-    for (let k = 0; k < 16; k++) for (const p of [-0.75, 0.05, 0.5, 1]) look(rig.yaw + (k * Math.PI) / 8, p);
+    // Whoever can already see it keeps their view.
+    look(rig.yaw, rig.pitch, 1.2);
+    for (let k = 0; k < 16; k++) for (const p of [-0.6, 0.15, 0.5, 0.9]) look(rig.yaw + (k * Math.PI) / 8, p);
     if (best.yaw !== rig.yaw || best.pitch !== rig.pitch) rig.face(best.yaw, best.pitch);
     if (!best.seen) {
       const near = new Set(cells);
@@ -333,16 +345,18 @@ export class Stage {
   }
 
   /** Is the way from a cell towards a viewer in this direction free of closed cubes? */
-  private clearFrom(cell: number, yaw: number, pitch: number) {
-    const g = this.game!, d = g.topo.dims, p = coords(cell, d);
+  private clearFrom(cell: number, yaw: number, pitch: number) { return !this.along(cell, yaw, pitch, true).length; }
+  private inFront(cell: number) { return new Set(this.along(cell, this.rig.yaw, this.rig.pitch, false)); }
+  private along(cell: number, yaw: number, pitch: number, firstOnly: boolean) {
+    const g = this.game!, d = g.topo.dims, p = coords(cell, d), hit: number[] = [];
     const cp = Math.cos(pitch), x = Math.sin(yaw) * cp, y = Math.sin(pitch), z = Math.cos(yaw) * cp;
     for (let t = 0.5; t < d[0] + d[1] + d[2]; t += 0.3) {
       const a = Math.round(p[0] + x * t), b = Math.round(p[1] + y * t), c = Math.round(p[2] + z * t);
-      if (a < 0 || b < 0 || c < 0 || a >= d[0] || b >= d[1] || c >= d[2]) return true;
+      if (a < 0 || b < 0 || c < 0 || a >= d[0] || b >= d[1] || c >= d[2]) break;
       const i = a + d[0] * (b + d[1] * c);
-      if (i !== cell && g.topo.present[i] && g.state[i] !== OPEN && !this.isPeeled(i)) return false;
+      if (i !== cell && g.topo.present[i] && g.state[i] !== OPEN && !this.isPeeled(i)) { hit.push(i); if (firstOnly) break; }
     }
-    return true;
+    return hit;
   }
   setPeel(p: Peel | null) { this.peel = p; this.retarget(); }
   setSpread(s: number) {
@@ -406,7 +420,8 @@ export class Stage {
       let cube = 0;
       if (closed && !away) {
         cube = 1;
-        if (this.ended === 'lost') cube = look === FLAG ? 0.96 : SPECK * 1.3;
+        if (this.ended === 'lost' && !this.secret) cube = look === FLAG ? 0.96 : SPECK * 1.3;
+        else if (this.cut?.has(cell)) cube = SPECK;
         else if (focusNear ? !focusNear.has(cell) : this.hintLens && !this.hintLens.has(cell)) cube = SPECK;
         else if (this.pressed === cell) cube = 0.88;
         else if (this.hovered === cell && !this.ended) cube = 1.05;
@@ -415,7 +430,7 @@ export class Stage {
 
       let num = 0;
       if (look === CLEAR && this.value[k] && !away) {
-        num = this.ended === 'won' ? 0 : this.ended === 'lost' ? 0.5 : this.spent(cell) ? 0 : this.hintBecause.size ? 0.62 : 1;
+        num = this.ended === 'won' ? 0 : this.ended === 'lost' && !this.secret ? 0.5 : this.spent(cell) ? 0 : this.hintBecause.size ? 0.62 : 1;
         if (focusNear) num = cell === this.focused ? 1.3 : num && compare.has(cell) ? 0.72 : 0;
         else if (this.hovered === cell || touching.has(cell)) num *= 1.28;
         if (this.hintBecause.has(cell)) num = 1.5;
@@ -472,7 +487,8 @@ export class Stage {
     switch (e.t) {
       case 'open':
         this.shown[k] = CLEAR;
-        this.value[k] = e.value;
+        // Later moves may have changed the number while this one was still on its way.
+        this.value[k] = this.game!.values[e.i]!;
         this.hold[k] = 0;
         this.scV[k] = 5;
         if (!this.reducedMotion && !this.isPeeled(e.i))
@@ -486,6 +502,7 @@ export class Stage {
         this.onCue({ t: 'flag', on: e.on, i: e.i });
         break;
       case 'defuse':
+        this.defused.push(k);
         this.shown[k] = COOL;
         this.sm[k] = 0.4; this.smV[k] = 9;
         this.particles.burst(p.x, p.y, p.z, this.time, this.cubeColor, { shards: this.reducedMotion ? 0 : 8, smoke: 0, power: 3.6 });
@@ -493,7 +510,7 @@ export class Stage {
         this.onCue({ t: 'defuse', i: e.i });
         this.after(0.32, () => {
           this.shown[k] = CLEAR;
-          this.value[k] = e.value;
+          this.value[k] = this.game!.values[e.i]!;
           this.rise[k] = 0.001;
           this.retarget();
         });
@@ -537,13 +554,7 @@ export class Stage {
     this.heat[k] = 1;
     this.wrong[k] = isMine ? 0 : 1;
     this.sc[k] = 0;
-    const g = this.game!;
-    const reveal = (j: number) => {
-      const i = this.cells[j]!;
-      if (g.state[i] === FLAGGED) this.wrong[j] = g.mines[i] ? 0 : 1;
-      else if (g.mines[i] && this.shown[j] !== MINE) this.shown[j] = MINE;
-    };
-    const finish = () => { this.ended = 'lost'; for (let j = 0; j < this.n; j++) reveal(j); this.retarget(); };
+    const finish = () => { this.ended = 'lost'; this.retarget(); };
     if (this.reducedMotion) return finish();
 
     const ids: number[] = [];
@@ -556,18 +567,32 @@ export class Stage {
       }
     this.off.fill(0); this.offV.fill(0);
     this.blast = new Blast(Int32Array.from(ids), Float32Array.from(home), c.toArray(), this.rig.distance * 0.2, Math.random);
-    // The other mines go in turn as the wave reaches them.
-    const others = [...Array(this.n).keys()].filter((j) => j !== k && g.mines[this.cells[j]!] && g.state[this.cells[j]!] !== FLAGGED)
-      .map((j) => ({ j, d: this.place(j, this.v).distanceTo(c) })).sort((a, b) => a.d - b.d);
-    others.forEach(({ j, d }, order) => this.after(0.1 + d * 0.075 + this.seed[j]! * 0.08, () => {
-      const s = this.blast ? this.blastPos(j) : this.place(j, this.v);
-      this.particles.burst(s.x, s.y, s.z, this.time, this.cubeColor, { shards: others.length > 60 ? 4 : 7, smoke: 4, power: 5, puff: 1.1 });
-      this.sm[j] = 0.3; this.smV[j] = 8;
-      reveal(j);
-      if (order < 14 || order % 4 === 0) this.onCue({ t: 'chain', i: this.cells[j]! });
+    this.after(Blast.FLIGHT, () => { this.onCue({ t: 'home' }); finish(); });
+  }
+
+  /** The other mines, going off one after another from where it started. */
+  showMines() {
+    const g = this.game!, from = this.place(this.slot[g.detonated]!, new Vector3()).clone();
+    const others = [...Array(this.n).keys()].filter((j) => this.cells[j] !== g.detonated && (g.mines[this.cells[j]!] || g.state[this.cells[j]!] === FLAGGED))
+      .map((j) => ({ j, d: this.place(j, this.v).distanceTo(from) })).sort((a, b) => a.d - b.d);
+    const gap = this.reducedMotion ? 0 : Math.min(0.09, 1.6 / Math.max(1, others.length));
+    others.forEach(({ j }, order) => this.after(order * gap, () => {
+      const i = this.cells[j]!;
+      if (g.state[i] === FLAGGED) this.wrong[j] = g.mines[i] ? 0 : 1;
+      else {
+        this.shown[j] = MINE;
+        this.sm[j] = 0.3; this.smV[j] = 8;
+        const s = this.place(j, this.v);
+        if (!this.reducedMotion) {
+          this.particles.burst(s.x, s.y, s.z, this.time, this.cubeColor, { shards: others.length > 60 ? 4 : 7, smoke: 5, power: 5, puff: 1.1 });
+          this.nudge(j, 2.2);
+          this.rig.shake(0.12);
+        }
+        if (order < 14 || order % 4 === 0) this.onCue({ t: 'chain', i });
+      }
       this.retarget();
     }));
-    this.after(Blast.FLIGHT, () => { this.onCue({ t: 'home' }); finish(); });
+    this.after(others.length * gap + 0.25, () => { this.secret = false; this.retarget(); });
   }
 
   /** Rows for the group photo, no wider or taller than the block was. */
@@ -584,6 +609,8 @@ export class Stage {
       this.line[k] = { u: ((i % cols) - (inRow - 1) / 2) * gap, v: ((rows - 1) / 2 - row) * gap, gap: Math.min(1.1, gap) };
       this.after(this.reducedMotion ? 0 : 1.1 + i * Math.min(0.03, 0.9 / who.length), () => { this.photo[k] = 0.001; });
     });
+    // Say cheese.
+    this.after(1.1 + Math.min(0.03 * who.length, 0.9) + 0.95, () => { if (!this.reducedMotion) this.flash = 1; this.onCue({ t: 'photo' }); });
   }
 
   private celebrate(origin: number) {
@@ -596,7 +623,11 @@ export class Stage {
     this.rig.home(1.05);
     if (!this.reducedMotion) this.rig.drift = 0.16;
     const from = this.place(this.slot[origin]!, new Vector3()).clone();
-    const left = [...Array(this.n).keys()].filter((k) => this.shown[k] === CLOSED || this.shown[k] === FLAG)
+    // In Defuse the mines have left the block by now. They come back for the photo.
+    const who = this.game!.spec.mode === 'sweep'
+      ? [...new Set([...this.defused, ...Array(this.n).keys()])].slice(0, this.game!.spec.mines)
+      : [...Array(this.n).keys()].filter((k) => this.shown[k] === CLOSED || this.shown[k] === FLAG);
+    const left = who
       .map((k) => ({ k, d: this.place(k, this.v).distanceTo(from) })).sort((a, b) => a.d - b.d);
     const gap = this.reducedMotion ? 0 : Math.min(0.09, 1.5 / Math.max(1, left.length));
     left.forEach(({ k }, order) => this.after(order * gap, () => {
@@ -611,12 +642,16 @@ export class Stage {
     this.retarget();
   }
 
+  /** Draw everything again after the graphics came back. */
+  refresh() { this.retarget(); }
+
   /** Undo the look of a loss after the rules have been rewound. */
   recover() {
     const g = this.game!;
     this.blast = null;
     this.pending = [];
     this.ended = null;
+    this.secret = true;
     this.wrong.fill(0);
     this.heat.fill(0);
     this.cells.forEach((cell, k) => {
@@ -631,10 +666,6 @@ export class Stage {
 
   private place(k: number, out: Vector3, pitch = this.pitch) {
     return out.set(this.grid[k * 3]! * pitch, this.grid[k * 3 + 1]! * pitch, this.grid[k * 3 + 2]! * pitch);
-  }
-  private blastPos(k: number) {
-    const at = this.blast!.ids.indexOf(k);
-    return at < 0 ? this.place(k, this.v) : this.v.fromArray(this.blast!.pos, at * 3);
   }
 
   /** Cell under a point in normalised device coordinates, or -1. */
@@ -654,7 +685,7 @@ export class Stage {
       const along = px * d.x + py * d.y + pz * d.z;
       if (along <= 0 || along - 1 > near) continue;
       const miss = px * px + py * py + pz * pz - along * along;
-      if (miss > (open ? 0.1 : 0.75)) continue;
+      if (miss > (open ? 0.14 : 0.75)) continue;
       let t = along;
       if (!open) {
         const x1 = (px - half) / d.x, x2 = (px + half) / d.x, y1 = (py - half) / d.y, y2 = (py + half) / d.y, z1 = (pz - half) / d.z, z2 = (pz + half) / d.z;
@@ -762,6 +793,10 @@ export class Stage {
     this.pulses = this.pulses.filter((p) => p.age < 1.4);
     if (this.awake || this.blast || this.ended === 'won' || this.hintCells.size) this.springs(dt);
     this.rig.update(dt, this.time);
+    if (this.cut && !this.rig.settled) {
+      const now = this.inFront(this.hovered);
+      if (now.size !== this.cut.size || [...now].some((c) => !this.cut!.has(c))) { this.cut = now; this.retarget(); }
+    }
   }
 
   private springs(dt: number) {

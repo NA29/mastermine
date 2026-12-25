@@ -46,12 +46,12 @@ export function NewGame() {
   const [level, setLevel] = useState<LevelId | 'custom'>(last && (last.level in LEVELS || last.level === 'custom') ? last.level as LevelId : 'easy');
   const [shape, setShape] = useState<ShapeId>(SHAPES.find((s) => s === last?.shape) ?? 'block');
   const [mode, setMode] = useState<Mode>(last?.mode === 'sweep' ? 'sweep' : 'classic');
-  const [dims, setDims] = useState<[number, number, number]>(last?.level === 'custom' && last.dims?.every((d) => d >= 3 && d <= 12) ? last.dims : [6, 6, 6]);
+  const [dims, setDims] = useState<[number, number, number]>(last?.level === 'custom' && last.dims?.every((d) => d >= 4 && d <= 12) ? last.dims : [6, 6, 6]);
   const [wanted, setMines] = useState(last?.level === 'custom' ? last.mines : 22);
 
   const spec = level === 'custom' ? null : levelSpec(level, shape, mode, 0, true);
   const cells = topology(shape, spec?.dims ?? dims).cells.length;
-  const cap = Math.max(1, Math.floor(cells * 0.25));
+  const cap = Math.max(1, Math.floor(cells * 0.2));
   const mines = spec?.mines ?? Math.min(wanted, cap);
   const best = level === 'custom' ? null : a.log.value.entries[`${level} ${shape} ${mode}`]?.best;
   const start = () => session.free(level, shape, mode, { dims, mines });
@@ -59,10 +59,10 @@ export function NewGame() {
     <form class="newgame" onSubmit={(e) => { e.preventDefault(); start(); }}>
       <Choice label="Rules" value={mode} options={[['classic', 'Classic'], ['sweep', 'Defuse']]} onPick={setMode} />
       <p class="say">{mode === 'classic' ? 'Open every cube that is not a mine. Flag the ones that are.' : 'Take the mines out instead of flagging them. Each one you defuse lowers the numbers around it. Defuse a safe cube and it goes off.'}</p>
-      <Choice label="Size" value={level} options={[['easy', 'Easy', '5×5×5'], ['medium', 'Medium', '7×7×7'], ['hard', 'Hard', '10×10×10'], ['custom', 'Custom', '3 to 12']]} onPick={setLevel} />
+      <Choice label="Size" value={level} options={[['easy', 'Easy', '5×5×5'], ['medium', 'Medium', '7×7×7'], ['hard', 'Hard', '10×10×10'], ['custom', 'Custom', '4 to 12']]} onPick={setLevel} />
       {level === 'custom' && (
         <div class="custom">
-          {(['Width', 'Height', 'Depth'] as const).map((n, k) => <Slider key={n} label={n} min={3} max={12} value={dims[k]!} onInput={(v) => setDims(dims.map((d, j) => (j === k ? v : d)) as typeof dims)} />)}
+          {(['Width', 'Height', 'Depth'] as const).map((n, k) => <Slider key={n} label={n} min={4} max={12} value={dims[k]!} onInput={(v) => setDims(dims.map((d, j) => (j === k ? v : d)) as typeof dims)} />)}
           <Slider label="Mines" min={1} max={cap} value={mines} onInput={setMines} />
         </div>
       )}

@@ -35,7 +35,11 @@ export type RunKind =
   | { kind: 'mission'; id: number }
   | { kind: 'tutorial' };
 
-export interface SavedRun { run: RunKind; game: Saved; seconds: number; hints: number; rewinds: number }
+export interface SavedRun {
+  run: RunKind; game: Saved; seconds: number; hints: number; rewinds: number;
+  /** What a lost and rewound game already added to the stats. */
+  logged?: { seconds: number; cubes: number };
+}
 export interface LastGame { level: string; shape: string; mode: string; dims: [number, number, number]; mines: number }
 
 const PREFIX = 'determine.';
@@ -60,3 +64,28 @@ export function write(key: string, value: unknown) {
     else localStorage.setItem(PREFIX + key, JSON.stringify(value));
   } catch { /* private mode or full: play on without saving */ }
 }
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+/** Storage may have been edited, truncated or written by another version. Keep only what makes sense. */
+export function readLog(): Log {
+  const v: unknown = readRaw('log');
+  const out = structuredClone(EMPTY_LOG);
+  if (!isObject(v)) return out;
+  for (const k of ['seconds', 'cubes', 'mines'] as const) if (isCount(v[k])) out[k] = v[k];
+  if (isObject(v.entries))
+    for (const [k, e] of Object.entries(v.entries))
+      if (isObject(e) && [e.played, e.won, e.streak, e.bestStreak].every(isCount) && (e.best === null || isCount(e.best))) out.entries[k] = e as unknown as Entry;
+  if (isObject(v.stars)) for (const [k, n] of Object.entries(v.stars)) if (isCount(+k) && isCount(n)) out.stars[+k] = Math.min(3, n);
+  if (isObject(v.dailies)) for (const [k, d] of Object.entries(v.dailies)) if (isObject(d) && isCount(d.time)) out.dailies[k] = { time: d.time, clean: !!d.clean };
+  return out;
+}
+export function readRun(key: 'run' | 'run-daily'): SavedRun | null {
+  const v: unknown = readRaw(key);
+  if (!isObject(v) || !isObject(v.run) || !isObject(v.game) || !isObject(v.game.spec) || !isCount(v.seconds)) return null;
+  const { run } = v;
+  const known = run.kind === 'free' ? typeof run.label === 'string' : run.kind === 'daily' ? typeof run.day === 'string' : run.kind === 'mission' && Number.isInteger(run.id);
+  return known ? { ...(v as unknown as SavedRun), hints: isCount(v.hints) ? v.hints : 0, rewinds: isCount(v.rewinds) ? v.rewinds : 0 } : null;
+}
+export const onStorage = (f: (key: string) => void) => addEventListener('storage', (e) => { if (e.key?.startsWith(PREFIX)) f(e.key.slice(PREFIX.length)); });

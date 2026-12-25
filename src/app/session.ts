@@ -8,8 +8,8 @@ import { SHAPE_NAMES, type ShapeId } from '../core/topology';
 import type { Axis, Stage } from '../render/stage';
 import { THEMES, type ThemeId } from '../render/themes';
 import { layOut } from './layout';
-import { DEFAULTS, EMPTY_LOG, read, readRaw, write, type Entry, type LastGame, type RunKind, type SavedRun, type Settings } from './store';
-import { TUTORIAL, tutorialGoal, type Lesson } from './tutorial';
+import { DEFAULTS, onStorage, read, readLog, readRun, write, type Entry, type LastGame, type RunKind, type SavedRun, type Settings } from './store';
+import { TUTORIAL, TUTORIAL_START, tutorialGoal, type Lesson } from './tutorial';
 
 export type Panel = null | 'new' | 'missions' | 'stats' | 'settings' | 'help' | 'pause';
 export type Tool = 'open' | 'mark';
@@ -34,7 +34,7 @@ const prefersCalm = matches('(prefers-reduced-motion: reduce)');
 export const coarse = matches('(pointer: coarse)');
 
 export const settings = signal<Settings>(read('settings', DEFAULTS));
-export const log = signal(read('log', EMPTY_LOG));
+export const log = signal(readLog());
 export const themeId = computed<ThemeId>(() => {
   const t = settings.value.theme;
   return t !== 'auto' && t in THEMES ? t : prefersDark.value ? 'night' : 'classic';
@@ -56,29 +56,37 @@ export const spec = signal<BoardSpec | null>(null);
 export const run = signal<RunKind>({ kind: 'free', key: '', label: '' });
 export const hint = signal<Hint | null>(null);
 export const result = signal<Result | null>(null);
-export const toast = signal<{ text: string; id: number } | null>(null);
+export const toast = signal<{ text: string; id: number; undo?: () => void } | null>(null);
+/** The browser took the graphics away. Nothing may move until they are back. */
+export const blind = signal(false);
+/** Counts boards, so whatever was going on with the last one can be dropped. */
+export const board = signal(0);
 export const peel = signal(0);
 export const peelMax = signal(1);
 export const spread = signal(0);
 /** A cube is being held down: the face holds its breath. */
 export const tense = signal(false);
 export const focusing = signal(false);
+/** After a loss the mines stay secret until the player gives up on the board. */
+export const revealed = signal(false);
 /** What a screen reader is told about the cube under the keyboard cursor. */
 export const spoken = signal('');
 export const lesson = signal<Lesson | null>(null);
 /** Unfinished games. The daily has its own place, so neither can overwrite the other. */
-export const saved = signal<SavedRun | null>(readRaw<SavedRun>('run'));
-export const savedDaily = signal<SavedRun | null>(readRaw<SavedRun>('run-daily'));
-export const dailyWaiting = () => { const r = savedDaily.value?.run; return r?.kind === 'daily' && r.day === dayKey(); };
+export const saved = signal<SavedRun | null>(readRun('run'));
+export const savedDaily = signal<SavedRun | null>(readRun('run-daily'));
+/** Today, as a key. A page left open overnight has to notice. */
+export const today = signal(dayKey());
+export const dailyWaiting = () => { const r = savedDaily.value?.run; return r?.kind === 'daily' && r.day === today.value; };
 export const hintsUsed = signal(0);
 /** How the player last pointed at something, so instructions use the right words. */
 export const pointer = signal<'mouse' | 'trackpad' | 'touch'>(coarse.value ? 'touch' : /Mac/.test(navigator.userAgent) ? 'trackpad' : 'mouse');
 
 let toastId = 0;
-export function say(text: string) {
+export function say(text: string, undo?: () => void) {
   const id = ++toastId;
-  toast.value = { text, id };
-  setTimeout(() => { if (toast.value?.id === id) toast.value = null; }, 3200);
+  toast.value = { text, id, undo };
+  setTimeout(() => { if (toast.value?.id === id) toast.value = null; }, undo ? 7000 : 3200);
 }
 
 export const formatTime = (s: number) => {
@@ -111,6 +119,7 @@ class Session {
         case 'boom': sound.boom(pan); this.buzz([70, 40, 120]); break;
         case 'chain': sound.chain(pan); break;
         case 'home': sound.home(); break;
+        case 'photo': sound.shutter(); break;
         case 'cool': sound.cool(c.k, pan); break;
       }
     };
@@ -123,6 +132,18 @@ class Session {
       if (document.hidden) this.persist();
     });
     addEventListener('pagehide', () => this.persist());
+    // Another tab may have finished or saved something.
+    onStorage((key) => {
+      if (key === 'log') log.value = readLog();
+      else if (key === 'run') saved.value = readRun('run');
+      else if (key === 'run-daily') savedDaily.value = readRun('run-daily');
+      else if (key === 'settings') settings.value = read('settings', DEFAULTS);
+    });
+    const checkDay = () => { today.value = dayKey(); };
+    document.addEventListener('visibilitychange', checkDay);
+    setInterval(checkDay, 20_000);
+    stage.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); blind.value = true; });
+    stage.canvas.addEventListener('webglcontextrestored', () => { blind.value = false; stage.refresh(); });
     this.demo();
   }
 
@@ -164,17 +185,23 @@ class Session {
     hint.value = null;
     result.value = null;
     lesson.value = null;
+    revealed.value = false;
     peel.value = spread.value = 0;
     focusing.value = false;
     tool.value = 'open';
     peelMax.value = Math.max(...game.topo.dims) - 1;
     this.stage.setGame(game);
+    board.value++;
     this.sync();
   }
 
   // ---------------------------------------------------------------- starting
 
   begin(s: BoardSpec, kind: RunKind, start?: number) {
+    // A board under way is never lost to a stray key.
+    const left = screen.value === 'play' && run.value.kind !== 'tutorial' && this.game.status === 'playing' ? this.snapshot() : null;
+    toast.value = null;
+    if (left) say('New board.', () => { toast.value = null; this.resume(left); });
     this.load(new Game(s), kind, 0);
     screen.value = 'play';
     panel.value = null;
@@ -200,7 +227,8 @@ class Session {
   }
   daily(fresh = false) {
     if (!fresh && dailyWaiting()) return this.resume(savedDaily.value);
-    const d = daily(dayKey());
+    today.value = dayKey();
+    const d = daily(today.value);
     this.begin(d.spec, { kind: 'daily', day: d.day }, d.start);
   }
   tutorial() {
@@ -223,12 +251,15 @@ class Session {
     try {
       const g = Game.load(s.game);
       this.load(g, s.run, s.seconds, s.hints, s.rewinds);
+      if (s.logged) this.logged = s.logged;
       this.stage.rig.drift = 0;
       this.stage.rig.resetView();
       screen.value = 'play';
       panel.value = null;
     } catch {
-      this.forget(s);
+      const key = s.run.kind === 'daily' ? 'run-daily' : 'run';
+      (key === 'run' ? saved : savedDaily).value = null;
+      write(key, null);
       say('That game could not be restored.');
     }
   }
@@ -245,25 +276,33 @@ class Session {
     if (s.run.kind === 'daily') { savedDaily.value = s; write('run-daily', s); }
     else { saved.value = s; write('run', s); }
   }
-  private forget(s: { run: RunKind }) {
-    if (s.run?.kind === 'daily') { savedDaily.value = null; write('run-daily', null); }
-    else { saved.value = null; write('run', null); }
+  /** Clear a finished game, unless another tab has put a different one in its place. */
+  private forget(s: { run: RunKind }, game = this.game) {
+    const key = s.run?.kind === 'daily' ? 'run-daily' : 'run';
+    const there = readRun(key);
+    if (there && (there.game.spec.seed !== game.spec.seed || there.run.kind !== s.run?.kind)) return;
+    (key === 'run' ? saved : savedDaily).value = null;
+    write(key, null);
+  }
+  private snapshot(): SavedRun {
+    return { run: run.value, game: this.game.save(), seconds: seconds.value, hints: hintsUsed.value, rewinds: this.rewinds, logged: this.logged };
   }
   persist() {
     if (screen.value !== 'play' || run.value.kind === 'tutorial') return;
-    if (this.game.status === 'playing')
-      this.saveRun({ run: run.value, game: this.game.save(), seconds: seconds.value, hints: hintsUsed.value, rewinds: this.rewinds });
+    const g = this.game;
+    if (g.status === 'playing' || (g.status === 'ready' && g.minesLeft < g.spec.mines)) this.saveRun(this.snapshot());
   }
 
   // ---------------------------------------------------------------- playing
 
   get canAct() {
-    return screen.value === 'play' && !panel.value && !this.placing && !this.game.over;
+    return screen.value === 'play' && !panel.value && !this.placing && !this.game.over && !blind.value;
   }
 
   /** Click, tap or Space. viaTool: obey the chosen tool. */
   primary(i: number, viaTool = true) {
     if (!this.canAct) return;
+    if (this.offScript(i)) return;
     if (i < 0) { this.unfocus(); this.clearHint(); return; }
     const s = this.game.state[i]!;
     if (s === OPEN) {
@@ -278,7 +317,7 @@ class Session {
 
   /** Right click, two-finger click, hold or F. */
   secondary(i: number) {
-    if (!this.canAct || i < 0) return;
+    if (!this.canAct || i < 0 || this.offScript(i)) return;
     const g = this.game;
     if (g.state[i] === OPEN) {
       if (g.canMarkAll(i)) return this.commit(g.markAll(i), i);
@@ -289,17 +328,27 @@ class Session {
     if (g.spec.mode === 'classic') this.buzz(12);
   }
 
+  /** The lesson is written for one board, so its first cube has to be the one it points at. */
+  private offScript(i: number) {
+    if (run.value.kind !== 'tutorial' || this.game.placed || i < 0 || i === TUTORIAL_START) return false;
+    sound.deny();
+    say(lesson.value?.goal ? 'Start with the yellow cube.' : 'Turn the block first.');
+    return true;
+  }
+
   private async first(i: number) {
     this.placing = true;
     const token = this.token;
     this.stage.press(i);
+    const slow = setTimeout(() => { if (token === this.token) say('Finding a board you can solve...'); }, 500);
     const l = await layOut(this.game.spec, i);
+    clearTimeout(slow);
     if (token !== this.token) return;
     this.placing = false;
     this.stage.press(-1);
     this.game.place(l.mines, l.proven);
     this.lastTick = performance.now();
-    if (this.game.spec.noGuess && !l.proven) say('Too dense to rule out guessing on this one.');
+    if (this.game.spec.noGuess && !l.proven) say('This one may need a guess. Fewer mines would fix that.');
     this.commit(this.game.open(i), i);
     if (spoken.value) this.tell(i);
   }
@@ -366,7 +415,7 @@ class Session {
   }
 
   rewind() {
-    if (!this.game.rewind()) return;
+    if (revealed.value || !this.game.rewind()) return;
     clearTimeout(this.resultTimer);
     this.rewinds++;
     result.value = null;
@@ -389,6 +438,13 @@ class Session {
       : s === FLAGGED ? 'flagged' : s !== OPEN ? 'closed' : !g.values[i] ? 'empty'
       : `${g.values[i]}, ${closed ? `touches ${closed} closed ${closed === 1 ? 'cube' : 'cubes'}` : 'done'}${g.canChord(i) ? ', ready to open' : ''}`;
     spoken.value = `${what}. ${at}.`;
+  }
+
+  /** Give up on a lost board and set off everything that is left. */
+  showMines() {
+    if (this.game.status !== 'lost' || revealed.value) return;
+    revealed.value = true;
+    this.stage.showMines();
   }
 
   setPeel(depth: number) {
@@ -458,7 +514,8 @@ class Session {
     this.stage.hover(-1);
     if (!won) { this.stage.setFocus(-1); this.stage.setPeel(null); this.stage.setSpread(0); }
 
-    const l = structuredClone(log.value);
+    // From storage, not memory: another tab may have added to it.
+    const l = readLog();
     let best: number | null = null, record = false, stars = 0;
     if (r.kind !== 'tutorial') {
       const key = r.kind === 'free' ? r.key : r.kind === 'daily' ? 'daily' : `mission ${r.id}`;
@@ -495,12 +552,12 @@ class Session {
     const out: Result = { won, seconds: t, best, record: record && !assisted, assisted, stars, cause };
     if (won) setTimeout(() => sound.win(), 500);
     const token = this.token;
-    this.resultTimer = window.setTimeout(() => { if (token === this.token) result.value = out; }, calm.value ? 500 : won ? 1900 : 2500);
+    this.resultTimer = window.setTimeout(() => { if (token === this.token) result.value = out; }, calm.value ? 500 : won ? 1900 : 1700);
   }
 
   /** Runs every frame, before the stage draws. */
   tick(now: number) {
-    if (screen.value === 'play' && this.game.status === 'playing' && !panel.value && !document.hidden) {
+    if (screen.value === 'play' && this.game.status === 'playing' && !panel.value && !document.hidden && !blind.value) {
       // A frame gap longer than a second means the page was asleep, not that the player was thinking.
       seconds.value += Math.min(1000, Math.max(0, now - this.lastTick)) / 1000;
     }
