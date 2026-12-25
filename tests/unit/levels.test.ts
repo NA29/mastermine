@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { Game, type BoardSpec } from '../../src/core/game';
+import { generate } from '../../src/core/generator';
+import { LEVELS, STOPS, ZONES, daily, dayKey, levelSpec } from '../../src/core/levels';
+import { SHAPES, topology } from '../../src/core/topology';
+import { hint } from '../../src/core/hint';
+import { TUTORIAL, TUTORIAL_START } from '../../src/app/tutorial';
+
+const proven = (spec: BoardSpec, start: number) =>
+  generate(topology(spec.shape, spec.dims), spec, start).proven;
+
+describe('content', () => {
+  it('expedition has 20+ stops over every zone, in order', () => {
+    expect(STOPS.length).toBeGreaterThanOrEqual(20);
+    expect(new Set(STOPS.map((s) => s.zone)).size).toBe(ZONES.length);
+    expect(STOPS.map((s) => s.id)).toEqual(STOPS.map((_, k) => k + 1));
+    expect(new Set(STOPS.map((s) => s.name)).size).toBe(STOPS.length);
+  });
+  it.each(STOPS.map((s) => [s.id, s] as const))('stop %i can always be solved without guessing', (_id, s) => {
+    const topo = topology(s.spec.shape, s.spec.dims);
+    expect(new Game(s.spec).spec.mines).toBe(s.spec.mines);
+    for (let k = 0; k < 5; k++) expect(proven(s.spec, topo.cells[(k * 7919 + 3) % topo.cells.length]!)).toBe(true);
+  });
+  it.each(SHAPES)('%s works at every level', (shape) => {
+    for (const l of Object.keys(LEVELS) as (keyof typeof LEVELS)[]) {
+      const s = levelSpec(l, shape, 'classic', 11, true);
+      const topo = topology(shape, s.dims);
+      expect(proven(s, topo.cells[17]!), l).toBe(true);
+    }
+  });
+});
+
+/** Two touching cubes with the same neighbours can never be told apart by any number. */
+const twins = (shape: (typeof SHAPES)[number], dims: readonly [number, number, number]) => {
+  const t = topology(shape, dims);
+  const sets = t.neighbors.map((n) => new Set(n));
+  return t.cells.flatMap((a) => t.neighbors[a]!.filter((b) => b > a && sets[a]!.size === sets[b]!.size && t.neighbors[a]!.every((n) => n === b || sets[b]!.has(n))).map((b) => [a, b]));
+};
+describe('shapes are fair', () => {
+  it.each(SHAPES)('%s has (almost) no twin cubes at standard sizes', (shape) => {
+    for (const n of [5, 7, 10]) expect(twins(shape, [n, n, n]).length / topology(shape, [n, n, n]).cells.length, `${n}`).toBeLessThan(0.04);
+  });
+  it.each(STOPS.map((s) => [s.id, s] as const))('stop %i has (almost) no twins', (_i, s) => {
+    expect(twins(s.spec.shape, s.spec.dims).length / topology(s.spec.shape, s.spec.dims).cells.length).toBeLessThan(0.04);
+  });
+});
+
+describe('daily', () => {
+  it('is stable for a day and differs between days', () => {
+    expect(daily('2027-01-04')).toEqual(daily('2027-01-04'));
+    expect(daily('2027-01-04').spec.seed).not.toBe(daily('2027-01-05').spec.seed);
+  });
+  it('uses the local calendar day', () => expect(dayKey(new Date(2026, 11, 25, 23, 59))).toBe('2026-12-25'));
+  it.each([0, 1, 2, 3])('a year of dailies needs no guessing (quarter %i)', (q) => {
+    const bad: string[] = [];
+    for (let d = q * 92; d < Math.min(366, (q + 1) * 92); d++) {
+      const x = daily(dayKey(new Date(2026, 11, 25 + d)));
+      if (!proven(x.spec, x.start)) bad.push(`${x.day} ${x.spec.shape} ${x.spec.dims} ${x.spec.mines}`);
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('tutorial', () => {
+  it('its board shows every lesson, then wins on hints alone', () => {
+    const g = new Game(TUTORIAL.spec);
+    const [, , read, flag, chord] = TUTORIAL.lessons;
+    g.place(generate(g.topo, g.spec, TUTORIAL_START).mines, true);
+    g.open(TUTORIAL_START);
+    expect(read!.goal!(g)!.because).toHaveLength(1);
+    const f = flag!.goal!(g)!;
+    expect(f.cells).toHaveLength(1);
+    expect(g.mines[f.cells[0]!]).toBe(1);
+    expect(flag!.done(g, -1, false)).toBe(false);
+    g.mark(f.cells[0]!);
+    expect(flag!.done(g, -1, false)).toBe(true);
+    const c = chord!.goal!(g)!;
+    expect(c.cells.length).toBeGreaterThan(3);
+    g.chord(c.because[0]!);
+    expect(g.status).toBe('playing');
+    for (let k = 0; k < 100 && !g.over; k++) { const h = hint(g); if (h.kind === 'safe') g.open(h.cells[0]!); else g.mark(h.cells[0]!); }
+    expect(g.status).toBe('won');
+  });
+});

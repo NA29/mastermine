@@ -21,7 +21,13 @@ export interface Deduction {
   because: number[];
 }
 
-const NODE_BUDGET = 60_000, PROBE_BUDGET = 1500;
+/**
+ * light: what a patient person could work out. Used to build boards.
+ * full: everything that can be found quickly. Used for hints, where missing a move is worse than being slow.
+ */
+export type Effort = 'light' | 'full';
+const LIMITS = { light: { cells: 22, nodes: 4_000 }, full: { cells: 48, nodes: 60_000 } };
+const PROBE_BUDGET = 1500;
 
 interface Constraint { from: number; need: number; cells: number[] }
 
@@ -32,7 +38,7 @@ export class Solver {
   private readonly stamp: Int32Array;
   private tick = 0;
 
-  constructor(readonly view: View) {
+  constructor(readonly view: View, private readonly effort: Effort = 'full') {
     this.mark = new Uint8Array(view.topo.size);
     this.stamp = new Int32Array(view.topo.size);
   }
@@ -59,13 +65,20 @@ export class Solver {
   /** One deduction, or null when logic has run out. */
   step(): Deduction | null {
     const all: Constraint[] = [];
+    // When building boards, take every easy deduction in one pass. Hints want exactly one, with its reason.
+    const batch: Deduction = { rule: 'number', safe: [], mines: [], because: [] };
     for (const i of this.view.topo.cells) {
       const c = this.constraint(i);
       if (!c) continue;
       const d = this.single(c);
-      if (d) return this.learn(d);
-      all.push(c);
+      if (d) {
+        this.learn(d);
+        if (this.effort === 'full') return d;
+        batch.safe.push(...d.safe);
+        batch.mines.push(...d.mines);
+      } else all.push(c);
     }
+    if (batch.safe.length || batch.mines.length) return batch;
     const d = this.compare(all) ?? this.cases(all);
     return d && this.learn(d);
   }
@@ -122,15 +135,17 @@ export class Solver {
     if (left === 0) return { rule: 'count', safe: unknown, mines: [], because: [] };
     if (left === unknown.length) return { rule: 'count', safe: [], mines: unknown, because: [] };
 
+    const limit = LIMITS[this.effort];
     const groups = this.groups(all);
     let complete = true;
     const tallies: Tally[] = [];
     let covered = 0;
     for (const g of groups) {
       covered += g.cells.length;
-      const tally = g.cells.length <= 48 ? enumerate(g, left) : null;
+      const tally = g.cells.length <= limit.cells ? enumerate(g, left, limit.nodes) : null;
       if (!tally) {
         complete = false;
+        if (this.effort === 'light') continue;
         const { safe, mines } = probe(g);
         if (safe.length || mines.length)
           return { rule: 'cases', safe, mines, because: g.constraints.map((c) => c.from) };
@@ -216,7 +231,7 @@ interface Seen { mine: Uint8Array; safe: Uint8Array }
 interface Tally { canMine: Uint8Array; canSafe: Uint8Array; byCount: Map<number, Seen> }
 
 /** Null when the group is too tangled to finish within budget. Nothing is concluded from a partial search. */
-function enumerate(g: Group, maxMines: number): Tally | null {
+function enumerate(g: Group, maxMines: number, budget: number): Tally | null {
   const n = g.cells.length;
   const at = new Map(g.cells.map((c, k) => [c, k]));
   const touch: number[][] = Array.from({ length: n }, () => []);
@@ -229,7 +244,7 @@ function enumerate(g: Group, maxMines: number): Tally | null {
   let nodes = 0;
 
   const walk = (k: number, used: number): boolean => {
-    if (++nodes > NODE_BUDGET) return false;
+    if (++nodes > budget) return false;
     if (k === n) {
       let s = byCount.get(used);
       if (!s) byCount.set(used, (s = { mine: new Uint8Array(n), safe: new Uint8Array(n) }));
@@ -343,7 +358,7 @@ export interface Solution {
   opened: number;
   /** How often each kind of reasoning was needed. */
   used: Record<Rule, number>;
-  /** Closed cubes logic could say nothing about when it stopped. */
+  /** Closed cubes touching the opened region when logic stopped: the tangle itself. */
   stuck: number[];
 }
 
@@ -357,7 +372,7 @@ export function solve(topo: Topology, mines: Uint8Array, start: number): Solutio
     for (const n of topo.neighbors[i]!) v += mines[n]!;
     return v;
   };
-  const solver = new Solver({ topo, known, minesLeft: mineCount });
+  const solver = new Solver({ topo, known, minesLeft: mineCount }, 'light');
   const used: Record<Rule, number> = { number: 0, compare: 0, cases: 0, count: 0 };
   let opened = 0;
   const total = topo.cells.length - mineCount;
@@ -379,6 +394,8 @@ export function solve(topo: Topology, mines: Uint8Array, start: number): Solutio
     used[d.rule]++;
     for (const i of d.safe) reveal(i);
   }
-  const stuck = opened < total ? topo.cells.filter((i) => known[i] === -1 && !solver.mark[i]) : [];
+  const stuck = opened < total
+    ? topo.cells.filter((i) => known[i] === -1 && topo.neighbors[i]!.some((n) => known[n] !== -1))
+    : [];
   return { solved: opened === total, opened, used, stuck };
 }

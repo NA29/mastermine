@@ -1,0 +1,877 @@
+import {
+  BufferGeometry, Color, Data3DTexture, DynamicDrawUsage, Float32BufferAttribute, IcosahedronGeometry, CylinderGeometry,
+  InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Matrix4, Mesh, PlaneGeometry, Quaternion, RedFormat, Scene,
+  ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, WebGLRenderer, type IUniform,
+} from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FLAGGED, HIDDEN, OPEN, type Game, type GameEvent, type Move } from '../core/game';
+import { coords } from '../core/topology';
+import { Blast } from './blast';
+import { ATLAS_COLS, ATLAS_ROWS, numberAtlas } from './glyphs';
+import { Particles } from './particles';
+import { Rig } from './rig';
+import { cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, waterFrag, waterVert } from './shaders';
+import type { Theme } from './themes';
+
+export const CUBE = 0.92;
+const SPECK = 0.15;
+/** What a cell currently looks like. Lags the rules while a cascade plays. */
+const CLOSED = 0, CLEAR = 1, FLAG = 2, MINE = 3, PEARL = 4;
+
+export type Tone = 'plain' | 'safe' | 'danger';
+export type Axis = 0 | 1 | 2;
+export interface Peel { axis: Axis; from: 1 | -1; depth: number }
+
+export type Cue =
+  | { t: 'open'; value: number; wave: number; i: number }
+  | { t: 'flag'; on: boolean; i: number }
+  | { t: 'defuse'; i: number }
+  | { t: 'boom'; i: number }
+  | { t: 'chain'; i: number }
+  | { t: 'home' }
+  | { t: 'pearl'; k: number; i: number };
+
+interface Pending { at: number; run: () => void }
+
+export interface FrameStats { cpu: number[]; frame: number[] }
+
+/** Draws one board and everything that happens to it. Holds no rules. */
+export class Stage {
+  readonly rig = new Rig();
+  readonly renderer: WebGLRenderer;
+  onCue: (c: Cue) => void = () => {};
+  /** Filled only while a measurement is running. */
+  stats: FrameStats | null = null;
+
+  private readonly scene = new Scene();
+  private readonly u: Record<string, IUniform>;
+  private readonly particles: Particles;
+  private theme!: Theme;
+  private game: Game | null = null;
+
+  private n = 0;
+  private cells: readonly number[] = [];
+  /** Cell index to position in the per-cell arrays. */
+  private slot = new Int32Array(0);
+  private grid = new Float32Array(0);
+  private shown = new Uint8Array(0);
+  private value = new Uint8Array(0);
+  private hold = new Float32Array(0);
+  private seed = new Float32Array(0);
+  // Springs: cube scale, number scale, mine scale; then flag and glow blends; then position offset.
+  private sc = new Float32Array(0); private scV = new Float32Array(0); private scT = new Float32Array(0);
+  private sn = new Float32Array(0); private snV = new Float32Array(0); private snT = new Float32Array(0);
+  private sm = new Float32Array(0); private smV = new Float32Array(0); private smT = new Float32Array(0);
+  private fl = new Float32Array(0); private flT = new Float32Array(0);
+  private gl = new Float32Array(0); private glT = new Float32Array(0);
+  private tone = new Uint8Array(0);
+  private heat = new Float32Array(0);
+  private wrong = new Uint8Array(0);
+  private flip = new Float32Array(0);
+  private off = new Float32Array(0); private offV = new Float32Array(0);
+  private rise = new Float32Array(0);
+
+  private cubes!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private numbers!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private mines!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private occ: Data3DTexture | null = null;
+  private readonly cubeGeo: BufferGeometry;
+  private readonly mineGeo: BufferGeometry;
+
+  private time = 0;
+  private pending: Pending[] = [];
+  private blast: Blast | null = null;
+  private pulses: { c: Vector3; age: number; speed: number }[] = [];
+  private pitch = 1;
+  private pitchGoal = 1;
+  private hovered = -1;
+  private focused = -1;
+  private hintCells = new Set<number>();
+  private hintBecause = new Set<number>();
+  private hintTone: Tone = 'plain';
+  private pressed = -1;
+  private peel: Peel | null = null;
+  private ended: 'won' | 'lost' | null = null;
+  private win = 0;
+  private flash = 0;
+  private awake = 1;
+  private lastDraw = 0;
+  private lastNow = 0;
+  private scale = 1;
+  private slow = 0;
+  private quick = 0;
+  private lastInterval = 16;
+  private size = { w: 1, h: 1 };
+  private pad = { top: 0, bottom: 0 };
+  private reducedMotion = false;
+  private bookmark: ReturnType<Rig['bookmark']> | null = null;
+  private readonly cubeColor = new Color();
+  private readonly flagColor = new Color();
+  private readonly pearlColor = new Color();
+  private readonly dangerColor = new Color();
+  private readonly v = new Vector3();
+  private readonly m = new Matrix4();
+
+  constructor(readonly canvas: HTMLCanvasElement, font: string) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', stencil: false });
+    this.renderer.info.autoReset = true;
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    this.cubeGeo = new RoundedBoxGeometry(CUBE, CUBE, CUBE, coarse ? 2 : 3, 0.1);
+    this.mineGeo = mineGeometry();
+
+    this.u = {
+      uOcc: { value: null }, uOccSize: { value: new Vector3(1, 1, 1) }, uCenter: { value: new Vector3() },
+      uLight: { value: new Vector3(0, 1, 0) }, uPitch: { value: 1 }, uAoPower: { value: 1 }, uTime: { value: 0 },
+      uFogColor: { value: new Color() }, uFog: { value: 0.4 }, uFogRange: { value: new Vector2(10, 20) },
+      uCube: { value: this.cubeColor }, uShade: { value: new Color() }, uSun: { value: new Color() }, uRim: { value: new Color() },
+      uFlag: { value: this.flagColor }, uFlagInk: { value: new Color() }, uGlow: { value: new Color() },
+      uSafe: { value: new Color() }, uDanger: { value: this.dangerColor },
+      uSunPower: { value: 1 }, uAmbient: { value: 0.5 }, uCaustic: { value: 0.1 }, uRimPower: { value: 0.3 },
+      uWin: { value: 0 }, uFlash: { value: 0 },
+      uPulse: { value: [new Vector4(), new Vector4(), new Vector4()] }, uPulseFade: { value: [0, 0, 0] },
+      uMine: { value: new Color() }, uPearl: { value: this.pearlColor },
+      uAtlas: { value: numberAtlas(font) }, uGrid: { value: new Vector2(ATLAS_COLS, ATLAS_ROWS) },
+      uColors: { value: Array.from({ length: 9 }, () => new Color()) }, uHalo: { value: new Color() }, uMono: { value: 0 },
+      uSize: { value: 0.98 },
+      uTop: { value: new Color() }, uMid: { value: new Color() }, uDeep: { value: new Color() },
+      uContour: { value: new Color() }, uContourAlpha: { value: 0.1 },
+      uInvProj: { value: new Matrix4() }, uCamWorld: { value: new Matrix4() },
+    };
+
+    const water = new Mesh(new BufferGeometry(), new ShaderMaterial({
+      vertexShader: waterVert, fragmentShader: waterFrag, uniforms: this.u, depthTest: false, depthWrite: false,
+    }));
+    water.geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    water.frustumCulled = false;
+    water.renderOrder = -10;
+    this.particles = new Particles(this.u);
+    this.scene.add(water, this.particles.shards, this.particles.bubbles);
+  }
+
+  dispose() { this.renderer.dispose(); }
+
+  // ---------------------------------------------------------------- settings
+
+  setTheme(t: Theme) {
+    this.theme = t;
+    const set = (k: string, c: string) => (this.u[k]!.value as Color).set(c);
+    set('uTop', t.water[0]); set('uMid', t.water[1]); set('uDeep', t.water[2]); set('uFogColor', t.water[1]);
+    set('uContour', t.contour); set('uCube', t.cube); set('uShade', t.cubeShade); set('uSun', t.sun); set('uRim', t.rim);
+    set('uFlag', t.flag); set('uFlagInk', t.flagInk); set('uGlow', t.glow); set('uSafe', t.safe); set('uDanger', t.danger);
+    set('uMine', t.mine); set('uPearl', t.pearl); set('uHalo', t.halo);
+    t.numbers.forEach((c, k) => (this.u.uColors!.value as Color[])[k]!.set(c));
+    this.u.uContourAlpha!.value = t.contourAlpha;
+    this.u.uSunPower!.value = t.sunPower;
+    this.u.uAmbient!.value = t.ambient;
+    this.u.uCaustic!.value = t.caustic;
+    this.u.uRimPower!.value = t.rimPower;
+    this.u.uFog!.value = t.fog;
+    this.particles.bubbleColor.set(t.bubble);
+    this.wake();
+  }
+  setReducedMotion(on: boolean) { this.reducedMotion = this.rig.reduced = on; }
+  setPlainNumbers(on: boolean) { this.u.uMono!.value = on ? 1 : 0; this.wake(); }
+
+  resize(w: number, h: number, pad: { top: number; bottom: number }) {
+    this.size = { w, h };
+    this.pad = pad;
+    this.applySize();
+    this.rig.resize(w, h, pad);
+    this.wake();
+  }
+  private applySize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2) * this.scale;
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(this.size.w, this.size.h, false);
+  }
+  get resolution() { return this.scale; }
+
+  // ---------------------------------------------------------------- board
+
+  /** Show a board. With intro, cubes gather from the middle outwards. */
+  setGame(game: Game, intro = true) {
+    this.game = game;
+    const { cells, dims, size } = game.topo;
+    const fresh = this.cells !== cells;
+    this.cells = cells;
+    const n = (this.n = cells.length);
+    this.slot = new Int32Array(size).fill(-1);
+    this.grid = new Float32Array(n * 3);
+    const f = () => new Float32Array(n);
+    this.shown = new Uint8Array(n); this.value = new Uint8Array(n); this.tone = new Uint8Array(n); this.wrong = new Uint8Array(n);
+    this.hold = f(); this.seed = f(); this.heat = f(); this.flip = f(); this.rise = f();
+    this.sc = f(); this.scV = f(); this.scT = f(); this.sn = f(); this.snV = f(); this.snT = f();
+    this.sm = f(); this.smV = f(); this.smT = f(); this.fl = f(); this.flT = f(); this.gl = f(); this.glT = f();
+    this.off = new Float32Array(n * 3); this.offV = new Float32Array(n * 3);
+    const c = [(dims[0] - 1) / 2, (dims[1] - 1) / 2, (dims[2] - 1) / 2] as const;
+    (this.u.uCenter!.value as Vector3).set(...c);
+    const reach = Math.hypot(...c) || 1;
+    const quick = this.reducedMotion || !intro;
+    cells.forEach((cell, k) => {
+      this.slot[cell] = k;
+      const p = coords(cell, dims);
+      for (let a = 0; a < 3; a++) this.grid[k * 3 + a] = p[a as Axis] - c[a as Axis];
+      this.seed[k] = ((Math.imul(cell + 1, 2654435761) >>> 0) % 1000) / 1000;
+      const d = Math.hypot(this.grid[k * 3]!, this.grid[k * 3 + 1]!, this.grid[k * 3 + 2]!) / reach;
+      this.hold[k] = quick ? 0 : this.time + d * 0.42 + this.seed[k]! * 0.09;
+      const s = game.state[cell]!;
+      this.shown[k] = s === OPEN ? CLEAR : s === FLAGGED ? FLAG : CLOSED;
+      this.value[k] = game.values[cell]!;
+      this.fl[k] = this.flT[k] = s === FLAGGED ? 1 : 0;
+    });
+    this.pending = [];
+    this.blast = null;
+    this.pulses = [];
+    this.hovered = this.focused = this.pressed = -1;
+    this.hintCells.clear(); this.hintBecause.clear();
+    this.peel = null;
+    this.bookmark = null;
+    this.ended = null;
+    this.win = this.flash = 0;
+    this.pitch = this.pitchGoal = 1;
+    this.rig.drift = 0;
+    this.rig.frame(this.v.set(dims[0], dims[1], dims[2]), fresh);
+    this.rig.home();
+    this.buildMeshes();
+    this.retarget();
+  }
+
+  private buildMeshes() {
+    for (const m of [this.cubes, this.numbers, this.mines]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
+    this.occ?.dispose();
+    const [nx, ny, nz] = this.game!.topo.dims;
+    const occ = new Data3DTexture(new Uint8Array((nx + 2) * (ny + 2) * (nz + 2)), nx + 2, ny + 2, nz + 2);
+    occ.format = RedFormat;
+    occ.minFilter = occ.magFilter = LinearFilter;
+    occ.unpackAlignment = 1;
+    this.occ = occ;
+    this.u.uOcc!.value = occ;
+    (this.u.uOccSize!.value as Vector3).set(nx + 2, ny + 2, nz + 2);
+
+    const make = (geo: BufferGeometry, vertexShader: string, fragmentShader: string, rot: boolean, old?: Mesh) => {
+      const g = new InstancedBufferGeometry();
+      g.index = geo.index;
+      g.setAttribute('position', geo.getAttribute('position'));
+      if (geo.getAttribute('normal')) g.setAttribute('normal', geo.getAttribute('normal'));
+      for (const name of rot ? ['iPos', 'iRot', 'iLook'] : ['iPos', 'iLook'])
+        g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(this.n * 4), 4).setUsage(DynamicDrawUsage));
+      g.instanceCount = 0;
+      const mat = (old?.material as ShaderMaterial | undefined) ?? new ShaderMaterial({ vertexShader, fragmentShader, uniforms: this.u });
+      const m = new Mesh(g, mat);
+      m.frustumCulled = false;
+      this.scene.add(m);
+      return m;
+    };
+    this.cubes = make(this.cubeGeo, cubeVert, cubeFrag, true, this.cubes);
+    this.mines = make(this.mineGeo, mineVert, mineFrag, true, this.mines);
+    this.numbers = make(new PlaneGeometry(1, 1), numberVert, numberFrag, false, this.numbers);
+    this.numbers.material.alphaToCoverage = true;
+    this.numbers.renderOrder = 1;
+  }
+
+  // ---------------------------------------------------------------- view
+
+  hover(i: number) {
+    if (this.hovered === i) return;
+    this.hovered = i;
+    this.retarget();
+  }
+  press(i: number) {
+    if (this.pressed === i) return;
+    this.pressed = i;
+    this.retarget();
+  }
+  get focus() { return this.focused; }
+  setFocus(i: number) {
+    if (this.focused === i) return;
+    if (i >= 0) {
+      if (this.focused < 0) this.bookmark = this.rig.bookmark();
+      this.rig.lookAt(this.place(this.slot[i]!, this.v, this.pitchGoal), 2.5 * this.pitchGoal);
+    } else if (this.bookmark) {
+      this.rig.restore(this.bookmark);
+      this.bookmark = null;
+    }
+    this.focused = i;
+    this.retarget();
+  }
+  setHint(cells: readonly number[], because: readonly number[], tone: Tone) {
+    this.hintCells = new Set(cells);
+    this.hintBecause = new Set(because);
+    this.hintTone = tone;
+    if (cells.length) this.pulse(cells[0]!, 7);
+    this.retarget();
+  }
+  setPeel(p: Peel | null) { this.peel = p; this.retarget(); }
+  setSpread(s: number) {
+    this.pitchGoal = 1 + s;
+    const d = this.game!.topo.dims;
+    this.rig.frame(this.v.set(d[0], d[1], d[2]).multiplyScalar(1 + s * 0.8));
+    this.wake();
+  }
+  /** The axis that points at the viewer most directly, and which end is nearer. */
+  facingAxis(): { axis: Axis; from: 1 | -1 } {
+    const p = this.v.copy(this.rig.camera.position).sub(this.rig.target).toArray();
+    const abs = p.map(Math.abs);
+    const axis = (abs[0]! >= abs[1]! && abs[0]! >= abs[2]! ? 0 : abs[1]! >= abs[2]! ? 1 : 2) as Axis;
+    return { axis, from: p[axis]! >= 0 ? 1 : -1 };
+  }
+  isPeeled(cell: number) {
+    if (!this.peel?.depth) return false;
+    const { axis, from, depth } = this.peel;
+    const at = coords(cell, this.game!.topo.dims)[axis];
+    return from > 0 ? at >= this.game!.topo.dims[axis] - depth : at < depth;
+  }
+  /** Can the player point at this cell right now? */
+  reachable(cell: number): boolean {
+    const g = this.game;
+    if (!g || this.slot[cell] === undefined || this.slot[cell]! < 0 || this.isPeeled(cell)) return false;
+    if (g.state[cell] === OPEN) return g.values[cell]! > 0 && !this.spent(cell) && (this.focused < 0 || cell === this.focused || this.snT[this.slot[cell]!]! > 0.4);
+    return this.focused < 0 || g.topo.neighbors[this.focused]!.includes(cell);
+  }
+
+  private spent(cell: number) {
+    const g = this.game!;
+    let flags = 0;
+    for (const n of g.topo.neighbors[cell]!) {
+      if (g.state[n] === HIDDEN) return false;
+      if (g.state[n] === FLAGGED) flags++;
+    }
+    return g.spec.mode === 'sweep' || flags === g.values[cell];
+  }
+
+  /** Recompute what every cell is heading for. Runs on changes, not every frame. */
+  private retarget() {
+    const g = this.game;
+    if (!g) return;
+    const { neighbors } = g.topo;
+    const lit = new Set<number>();
+    const touching = new Set<number>();
+    const lens = this.focused >= 0 ? this.focused : this.hovered >= 0 && g.state[this.hovered] === OPEN ? this.hovered : -1;
+    if (lens >= 0) for (const n of neighbors[lens]!) if (g.state[n] !== OPEN) lit.add(n);
+    if (this.hovered >= 0 && g.state[this.hovered] !== OPEN) for (const n of neighbors[this.hovered]!) touching.add(n);
+    const focusNear = this.focused >= 0 ? new Set(neighbors[this.focused]!) : null;
+    const compare = new Set<number>();
+    if (focusNear) for (const c of focusNear) if (g.state[c] !== OPEN) for (const n of neighbors[c]!) compare.add(n);
+
+    for (let k = 0; k < this.n; k++) {
+      const cell = this.cells[k]!;
+      const look = this.shown[k]!;
+      const away = this.isPeeled(cell);
+      const closed = look === CLOSED || look === FLAG;
+
+      let cube = 0;
+      if (closed && !away) {
+        cube = 1;
+        if (this.ended === 'lost') cube = look === FLAG ? 0.96 : SPECK * 1.3;
+        else if (focusNear && !focusNear.has(cell)) cube = SPECK;
+        else if (this.pressed === cell) cube = 0.88;
+        else if (this.hovered === cell && !this.ended) cube = 1.05;
+      }
+      this.scT[k] = cube;
+
+      let num = 0;
+      if (look === CLEAR && this.value[k] && !away) {
+        num = this.ended === 'lost' ? 0.8 : this.spent(cell) ? 0 : 1;
+        if (focusNear) num = cell === this.focused ? 1.3 : num && compare.has(cell) ? 0.72 : 0;
+        else if (this.hovered === cell || touching.has(cell)) num *= 1.28;
+        if (this.hintBecause.has(cell)) num = 1.45;
+      }
+      this.snT[k] = num;
+      this.smT[k] = !away && (look === MINE || look === PEARL) ? 1 : 0;
+
+      this.flT[k] = look === FLAG ? 1 : 0;
+      this.tone[k] = 0;
+      let glow = 0;
+      if (closed) {
+        if (this.wrong[k]) { glow = 0.9; this.tone[k] = 2; }
+        else if (this.hintCells.has(cell)) { glow = 1; this.tone[k] = this.hintTone === 'safe' ? 1 : this.hintTone === 'danger' ? 2 : 0; }
+        else if (this.hovered === cell) glow = 0.75;
+        else if (lit.has(cell)) glow = this.focused >= 0 ? 0.12 : 0.85;
+      }
+      this.glT[k] = this.ended === 'won' ? 0 : glow;
+    }
+    this.wake();
+  }
+
+  private wake() { this.awake = 1; }
+
+  // ---------------------------------------------------------------- events
+
+  /** Play what a move did. Safe to call again before the last one has finished. */
+  play(move: Move, origin: number) {
+    const last = move.reduce((m, e) => (e.t === 'open' ? Math.max(m, e.wave) : m), 0);
+    const gap = this.reducedMotion ? 0 : Math.min(0.055, 0.6 / Math.max(1, last));
+    let opened = 0;
+    for (const e of move) {
+      const wave = e.t === 'open' ? e.wave : 0;
+      if (e.t === 'open') opened++;
+      const jitter = wave ? this.seed[this.slot[e.t === 'won' ? 0 : e.i]!]! * gap * 0.9 : 0;
+      const at = this.time + (e.t === 'won' ? last * gap + 0.35 : wave * gap + jitter);
+      if (e.t !== 'won' && at <= this.time) this.apply(e, origin);
+      else this.pending.push({ at, run: () => this.apply(e, origin) });
+    }
+    if (opened > 14) { this.pulse(origin, 9); this.rig.shake(Math.min(0.22, opened / 900)); }
+    this.pending.sort((a, b) => a.at - b.at);
+    this.retarget();
+  }
+
+  private pulse(cell: number, speed: number) {
+    if (this.reducedMotion) return;
+    this.pulses.unshift({ c: this.place(this.slot[cell]!, new Vector3()).clone(), age: 0, speed });
+    this.pulses.length = Math.min(3, this.pulses.length);
+  }
+
+  private apply(e: GameEvent, origin: number) {
+    if (e.t === 'won') return this.celebrate(origin);
+    const k = this.slot[e.i]!;
+    const p = this.place(k, this.v);
+    switch (e.t) {
+      case 'open':
+        this.shown[k] = CLEAR;
+        this.value[k] = e.value;
+        this.hold[k] = 0;
+        this.scV[k] = 5;
+        if (!this.reducedMotion && !this.isPeeled(e.i))
+          this.particles.burst(p.x, p.y, p.z, this.time, this.cubeColor, e.wave === 0 ? { shards: 9, bubbles: 7, power: 4.2 } : { shards: 3, bubbles: 2, power: 3 });
+        this.nudge(k, e.wave === 0 ? 1.5 : 0.35);
+        this.onCue({ t: 'open', value: e.value, wave: e.wave, i: e.i });
+        break;
+      case 'flag':
+        this.shown[k] = e.on ? FLAG : CLOSED;
+        this.scV[k] = e.on ? 7 : -5;
+        this.onCue({ t: 'flag', on: e.on, i: e.i });
+        break;
+      case 'defuse':
+        this.shown[k] = PEARL;
+        this.sm[k] = 0.4; this.smV[k] = 9;
+        this.particles.burst(p.x, p.y, p.z, this.time, this.cubeColor, { shards: this.reducedMotion ? 0 : 8, bubbles: 14, power: 3.6 });
+        this.nudge(k, 1);
+        this.onCue({ t: 'defuse', i: e.i });
+        this.after(0.32, () => {
+          this.shown[k] = CLEAR;
+          this.value[k] = e.value;
+          this.rise[k] = 0.001;
+          this.retarget();
+        });
+        break;
+      case 'value':
+        this.flip[k] = Math.PI;
+        this.after(0.13, () => { this.value[k] = this.game!.values[e.i]!; this.retarget(); });
+        break;
+      case 'boom':
+        this.explode(e.i, e.cause === 'opened');
+        break;
+    }
+    this.retarget();
+  }
+
+  private after(s: number, run: () => void) {
+    this.pending.push({ at: this.time + s, run });
+    this.pending.sort((a, b) => a.at - b.at);
+  }
+
+  /** Neighbouring cubes recoil from an opened one. */
+  private nudge(k: number, power: number) {
+    if (this.reducedMotion) return;
+    const g = this.grid;
+    for (const n of this.game!.topo.neighbors[this.cells[k]!]!) {
+      const j = this.slot[n]!;
+      const dx = g[j * 3]! - g[k * 3]!, dy = g[j * 3 + 1]! - g[k * 3 + 1]!, dz = g[j * 3 + 2]! - g[k * 3 + 2]!;
+      const s = power / (dx * dx + dy * dy + dz * dz);
+      this.offV[j * 3]! += dx * s; this.offV[j * 3 + 1]! += dy * s; this.offV[j * 3 + 2]! += dz * s;
+    }
+  }
+
+  private explode(cell: number, isMine: boolean) {
+    const k = this.slot[cell]!;
+    const c = this.place(k, new Vector3()).clone();
+    this.onCue({ t: 'boom', i: cell });
+    this.flash = this.reducedMotion ? 0 : 0.85;
+    this.rig.shake(1);
+    this.particles.burst(c.x, c.y, c.z, this.time, this.dangerColor, { shards: 60, bubbles: 90, power: 13, size: 0.24 });
+    this.shown[k] = isMine ? MINE : CLOSED;
+    this.heat[k] = 1;
+    this.wrong[k] = isMine ? 0 : 1;
+    this.sc[k] = 0;
+    const g = this.game!;
+    const reveal = (j: number) => {
+      const i = this.cells[j]!;
+      if (g.state[i] === FLAGGED) this.wrong[j] = g.mines[i] ? 0 : 1;
+      else if (g.mines[i] && this.shown[j] !== MINE) this.shown[j] = MINE;
+    };
+    const finish = () => { this.ended = 'lost'; for (let j = 0; j < this.n; j++) reveal(j); this.retarget(); };
+    if (this.reducedMotion) return finish();
+
+    const ids: number[] = [];
+    const home: number[] = [];
+    for (let j = 0; j < this.n; j++)
+      if (this.shown[j] !== CLEAR || this.value[j]) {
+        ids.push(j);
+        const p = this.place(j, this.v);
+        home.push(p.x, p.y, p.z);
+      }
+    this.off.fill(0); this.offV.fill(0);
+    this.blast = new Blast(Int32Array.from(ids), Float32Array.from(home), c.toArray(), this.rig.distance * 0.2, Math.random);
+    // The other mines go in turn as the wave reaches them.
+    const others = [...Array(this.n).keys()].filter((j) => j !== k && g.mines[this.cells[j]!] && g.state[this.cells[j]!] !== FLAGGED)
+      .map((j) => ({ j, d: this.place(j, this.v).distanceTo(c) })).sort((a, b) => a.d - b.d);
+    others.forEach(({ j, d }, order) => this.after(0.1 + d * 0.075 + this.seed[j]! * 0.08, () => {
+      const s = this.blast ? this.blastPos(j) : this.place(j, this.v);
+      this.particles.burst(s.x, s.y, s.z, this.time, this.cubeColor, { shards: others.length > 60 ? 4 : 7, bubbles: 5, power: 5 });
+      this.sm[j] = 0.3; this.smV[j] = 8;
+      reveal(j);
+      if (order < 14 || order % 4 === 0) this.onCue({ t: 'chain', i: this.cells[j]! });
+      this.retarget();
+    }));
+    this.after(Blast.FLIGHT, () => { this.onCue({ t: 'home' }); finish(); });
+  }
+
+  private celebrate(origin: number) {
+    this.ended = 'won';
+    this.setHint([], [], 'plain');
+    this.focused = -1;
+    this.bookmark = null;
+    this.peel = null;
+    this.setSpread(0);
+    this.rig.home(1.05);
+    if (!this.reducedMotion) this.rig.drift = 0.16;
+    const from = this.place(this.slot[origin]!, new Vector3()).clone();
+    const left = [...Array(this.n).keys()].filter((k) => this.shown[k] === CLOSED || this.shown[k] === FLAG)
+      .map((k) => ({ k, d: this.place(k, this.v).distanceTo(from) })).sort((a, b) => a.d - b.d);
+    const gap = this.reducedMotion ? 0 : Math.min(0.09, 1.5 / Math.max(1, left.length));
+    left.forEach(({ k }, order) => this.after(order * gap, () => {
+      this.shown[k] = PEARL;
+      this.sm[k] = 0.2; this.smV[k] = 9;
+      const p = this.place(k, this.v);
+      this.particles.burst(p.x, p.y, p.z, this.time, this.pearlColor, { shards: this.reducedMotion ? 0 : 7, bubbles: 10, power: 4.5 });
+      if (order < 24 || order % 3 === 0) this.onCue({ t: 'pearl', k: Math.min(order, 24), i: this.cells[k]! });
+      this.retarget();
+    }));
+    this.retarget();
+  }
+
+  /** Undo the look of a loss after the rules have been rewound. */
+  recover() {
+    const g = this.game!;
+    this.blast = null;
+    this.pending = [];
+    this.ended = null;
+    this.wrong.fill(0);
+    this.heat.fill(0);
+    this.cells.forEach((cell, k) => {
+      const s = g.state[cell]!;
+      this.shown[k] = s === OPEN ? CLEAR : s === FLAGGED ? FLAG : CLOSED;
+      this.value[k] = g.values[cell]!;
+    });
+    this.retarget();
+  }
+
+  // ---------------------------------------------------------------- space
+
+  private place(k: number, out: Vector3, pitch = this.pitch) {
+    return out.set(this.grid[k * 3]! * pitch, this.grid[k * 3 + 1]! * pitch, this.grid[k * 3 + 2]! * pitch);
+  }
+  private blastPos(k: number) {
+    const at = this.blast!.ids.indexOf(k);
+    return at < 0 ? this.place(k, this.v) : this.v.fromArray(this.blast!.pos, at * 3);
+  }
+
+  /** Cell under a point in normalised device coordinates, or -1. */
+  pick(nx: number, ny: number): number {
+    if (!this.game || this.ended || this.blast) return -1;
+    const cam = this.rig.camera;
+    const o = cam.position;
+    const d = this.v.set(nx, ny, 0.5).unproject(cam).sub(o).normalize();
+    // Close the seams between cubes so a click on the gap cannot fall through to one behind.
+    const half = Math.min(this.pitch * 0.5, CUBE * 0.5 + 0.09);
+    let best = -1, near = Infinity;
+    for (let k = 0; k < this.n; k++) {
+      const cell = this.cells[k]!;
+      const open = this.game.state[cell] === OPEN;
+      if (open && !this.value[k] && !this.game.values[cell]) continue;
+      const px = this.grid[k * 3]! * this.pitch - o.x, py = this.grid[k * 3 + 1]! * this.pitch - o.y, pz = this.grid[k * 3 + 2]! * this.pitch - o.z;
+      const along = px * d.x + py * d.y + pz * d.z;
+      if (along <= 0 || along - 1 > near) continue;
+      const miss = px * px + py * py + pz * pz - along * along;
+      if (miss > (open ? 0.1 : 0.75)) continue;
+      let t = along;
+      if (!open) {
+        const x1 = (px - half) / d.x, x2 = (px + half) / d.x, y1 = (py - half) / d.y, y2 = (py + half) / d.y, z1 = (pz - half) / d.z, z2 = (pz + half) / d.z;
+        t = Math.max(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2));
+        if (t > Math.min(Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2)) || t < 0) continue;
+      }
+      if (t < near && this.reachable(cell)) { near = t; best = cell; }
+    }
+    return best;
+  }
+
+  /** Where a cell's centre is on screen, in CSS pixels. */
+  project(cell: number): { x: number; y: number } {
+    const p = this.place(this.slot[cell]!, new Vector3()).project(this.rig.camera);
+    return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h };
+  }
+
+  /** The cell one step from another in a screen direction, for keyboard play. */
+  step(from: number, sx: number, sy: number, deep: number): number {
+    const g = this.game!;
+    const e = this.rig.camera.matrixWorld.elements;
+    const dir = this.v.set(0, 0, 0);
+    const row = sx ? 0 : sy ? 4 : 8;
+    const sign = sx || sy || -deep;
+    dir.set(e[row]! * sign, e[row + 1]! * sign, e[row + 2]! * sign);
+    if (from < 0 || !this.reachable(from)) {
+      // Start on the cube nearest to the viewer.
+      let best = -1, near = Infinity;
+      for (const c of this.cells) {
+        if (!this.reachable(c)) continue;
+        const d = this.place(this.slot[c]!, new Vector3()).distanceTo(this.rig.camera.position);
+        if (d < near) { near = d; best = c; }
+      }
+      return best;
+    }
+    const a = this.place(this.slot[from]!, new Vector3());
+    let best = from, score = Infinity;
+    for (const c of this.cells) {
+      if (c === from || !this.reachable(c) || !g.topo.present[c]) continue;
+      const b = this.place(this.slot[c]!, new Vector3()).sub(a);
+      const along = b.dot(dir);
+      if (along < 0.35) continue;
+      const side = Math.sqrt(Math.max(0, b.lengthSq() - along * along));
+      const s = along + side * 2.6;
+      if (s < score) { score = s; best = c; }
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------- frame
+
+  get busy() {
+    return this.awake > 0 || this.pending.length > 0 || !!this.blast || !this.rig.settled || this.particles.busy(this.time);
+  }
+
+  /** Call every animation frame. Drops to a trickle when only the water moves. */
+  tick(nowMs: number) {
+    const dtRaw = (nowMs - this.lastNow) / 1000;
+    this.lastNow = nowMs;
+    if (!this.game) return;
+    const active = this.busy;
+    if (!active && nowMs - this.lastDraw < (this.reducedMotion ? 1000 : 31)) return;
+    const t0 = performance.now();
+    const dt = Math.min(active ? dtRaw : (nowMs - this.lastDraw) / 1000, 0.05);
+    this.lastDraw = nowMs;
+    this.time += dt;
+    this.advance(dt);
+    this.draw();
+    if (this.stats) { this.stats.cpu.push(performance.now() - t0); this.stats.frame.push(dtRaw * 1000); }
+    if (active) this.adapt(dtRaw * 1000);
+  }
+
+  /** Trade resolution for frame rate, but only after sustained trouble. */
+  private adapt(ms: number) {
+    if (ms > 250) return;
+    // Two slow frames in a row, so a single hiccup is never blamed on the GPU.
+    const steady = Math.min(ms, this.lastInterval);
+    this.lastInterval = ms;
+    if (steady > 21) this.slow++;
+    else { this.slow = Math.max(0, this.slow - 0.5); this.quick++; }
+    if (this.slow > 24 && this.scale > 0.5) {
+      this.scale = Math.max(0.5, this.scale * 0.82);
+      this.slow = this.quick = 0;
+      this.applySize();
+    } else if (this.quick > 1800 && this.scale < 1) {
+      this.scale = Math.min(1, this.scale * 1.1);
+      this.quick = 0;
+      this.applySize();
+    }
+  }
+
+  private advance(dt: number) {
+    while (this.pending.length && this.pending[0]!.at <= this.time) this.pending.shift()!.run();
+    if (this.blast) {
+      this.blast.step(dt);
+      if (this.blast.done) { this.blast = null; this.wake(); }
+    }
+    const before = this.pitch;
+    this.pitch += (this.pitchGoal - this.pitch) * (1 - Math.exp(-11 * dt));
+    if (Math.abs(this.pitchGoal - this.pitch) < 5e-4) this.pitch = this.pitchGoal;
+    if (this.pitch !== before) this.wake();
+    this.win += ((this.ended === 'won' ? 1 : 0) - this.win) * (1 - Math.exp(-1.4 * dt));
+    this.flash *= Math.exp(-9 * dt);
+    for (const p of this.pulses) p.age += dt;
+    this.pulses = this.pulses.filter((p) => p.age < 1.4);
+    if (this.awake || this.blast || this.ended === 'won' || this.hintCells.size) this.springs(dt);
+    this.rig.update(dt, this.time);
+  }
+
+  private springs(dt: number) {
+    const steps = dt > 0.018 ? 2 : 1, h = dt / steps;
+    let moving = 0;
+    const spring = (x: Float32Array, v: Float32Array, k: number, goal: number, stiff: number, damp: number) => {
+      for (let s = 0; s < steps; s++) {
+        v[k] = (v[k]! + (goal - x[k]!) * stiff * h) / (1 + damp * h);
+        x[k]! += v[k]! * h;
+      }
+      const m = Math.abs(goal - x[k]!) + Math.abs(v[k]!) * 0.05;
+      if (m < 0.002) { x[k] = goal; v[k] = 0; } else moving = 1;
+      if (x[k]! < 0) { x[k] = 0; v[k] = Math.max(0, v[k]!); }
+    };
+    const blend = 1 - Math.exp(-18 * dt);
+    const pulse = 0.72 + 0.28 * Math.sin(this.time * 5);
+    const crisp = this.reducedMotion;
+    for (let k = 0; k < this.n; k++) {
+      const waiting = this.hold[k]! > this.time;
+      if (waiting) moving = 1;
+      const cg = waiting ? 0 : this.scT[k]!;
+      if (crisp) { this.sc[k] = cg; this.sn[k] = this.snT[k]!; this.sm[k] = this.smT[k]!; }
+      else {
+        spring(this.sc, this.scV, k, cg, cg === 0 ? 620 : 360, cg === 0 ? 40 : 24);
+        spring(this.sn, this.snV, k, waiting ? 0 : this.snT[k]!, 300, 23);
+        spring(this.sm, this.smV, k, this.smT[k]!, 280, 18);
+      }
+      const hinting = this.tone[k] && this.hintCells.size ? pulse : 1;
+      const dg = this.glT[k]! * hinting - this.gl[k]!, df = this.flT[k]! - this.fl[k]!;
+      this.gl[k]! += dg * blend; this.fl[k]! += df * blend;
+      if (Math.abs(dg) + Math.abs(df) > 0.004) moving = 1;
+      if (this.flip[k]! > 0) { this.flip[k] = Math.max(0, this.flip[k]! - dt * 12); moving = 1; }
+      if (this.rise[k]! > 0) { this.rise[k]! += dt; if (this.rise[k]! > 1.2) this.rise[k] = 0; moving = 1; }
+      for (let a = k * 3; a < k * 3 + 3; a++) {
+        if (!this.off[a] && !this.offV[a]) continue;
+        for (let s = 0; s < steps; s++) {
+          this.offV[a] = (this.offV[a]! - this.off[a]! * 260 * h) / (1 + 13 * h);
+          this.off[a]! += this.offV[a]! * h;
+        }
+        if (Math.abs(this.off[a]!) + Math.abs(this.offV[a]!) * 0.05 < 4e-4) this.off[a] = this.offV[a] = 0;
+        else moving = 1;
+      }
+    }
+    this.awake = moving;
+    this.upload();
+  }
+
+  private readonly blastAt = { map: new Int32Array(0) };
+
+  private upload() {
+    const g = this.game!, { dims } = g.topo;
+    const W = dims[0] + 2, H = dims[1] + 2;
+    const occ = this.occ!.image.data as Uint8Array;
+    const cp = this.cubes.geometry.getAttribute('iPos').array as Float32Array, cr = this.cubes.geometry.getAttribute('iRot').array as Float32Array, cl = this.cubes.geometry.getAttribute('iLook').array as Float32Array;
+    const np = this.numbers.geometry.getAttribute('iPos').array as Float32Array, nl = this.numbers.geometry.getAttribute('iLook').array as Float32Array;
+    const mp = this.mines.geometry.getAttribute('iPos').array as Float32Array, mr = this.mines.geometry.getAttribute('iRot').array as Float32Array, ml = this.mines.geometry.getAttribute('iLook').array as Float32Array;
+    const b = this.blast;
+    let map: Int32Array | null = null;
+    if (b) {
+      if (this.blastAt.map.length !== this.n) this.blastAt.map = new Int32Array(this.n);
+      map = this.blastAt.map.fill(-1);
+      for (let j = 0; j < b.ids.length; j++) map[b.ids[j]!] = j;
+    }
+    // While cubes fly, they no longer shade the cells they left.
+    const occScale = b ? Math.max(0, (b.age - Blast.FLIGHT) / (Blast.TOTAL - Blast.FLIGHT)) : 1;
+    let nc = 0, nn = 0, nm = 0;
+    for (let k = 0; k < this.n; k++) {
+      const G = k * 3;
+      let x = this.grid[G]! * this.pitch + this.off[G]!, y = this.grid[G + 1]! * this.pitch + this.off[G + 1]!, z = this.grid[G + 2]! * this.pitch + this.off[G + 2]!;
+      let qx = 0, qy = 0, qz = 0, qw = 1;
+      const j = map ? map[k]! : -1;
+      if (b && j >= 0) {
+        x = b.pos[j * 3]!; y = b.pos[j * 3 + 1]!; z = b.pos[j * 3 + 2]!;
+        qx = b.rot[j * 4]!; qy = b.rot[j * 4 + 1]!; qz = b.rot[j * 4 + 2]!; qw = b.rot[j * 4 + 3]!;
+      }
+      const s = this.sc[k]!;
+      const gx = this.grid[G]! + (dims[0] - 1) / 2, gy = this.grid[G + 1]! + (dims[1] - 1) / 2, gz = this.grid[G + 2]! + (dims[2] - 1) / 2;
+      occ[gx + 1 + W * (gy + 1 + H * (gz + 1))] = Math.min(255, s * s * 255 * occScale);
+      if (s > 0.01) {
+        const o = nc++ * 4;
+        cp[o] = x; cp[o + 1] = y; cp[o + 2] = z; cp[o + 3] = s;
+        cr[o] = qx; cr[o + 1] = qy; cr[o + 2] = qz; cr[o + 3] = qw;
+        cl[o] = this.fl[k]!; cl[o + 1] = this.gl[k]!; cl[o + 2] = this.tone[k]!; cl[o + 3] = this.seed[k]!;
+      }
+      const t = this.sn[k]!;
+      if (t > 0.01 && this.value[k]) {
+        const o = nn++ * 4;
+        np[o] = x; np[o + 1] = y; np[o + 2] = z; np[o + 3] = t;
+        nl[o] = this.value[k]!; nl[o + 1] = Math.max(0, Math.min(1, (t - 1) * 4)); nl[o + 2] = this.flip[k]!; nl[o + 3] = 0;
+      }
+      const rising = this.rise[k]!;
+      const m = rising ? 1 - Math.min(1, rising / 1.2) ** 3 : this.sm[k]!;
+      if (m > 0.01) {
+        const o = nm++ * 4;
+        const won = this.ended === 'won';
+        const bob = won && !this.reducedMotion ? Math.sin(this.time * 1.7 + this.seed[k]! * 20) * 0.09 : 0;
+        const lift = rising ? rising * rising * 3.4 : 0;
+        mp[o] = x; mp[o + 1] = y + bob + lift; mp[o + 2] = z; mp[o + 3] = m;
+        if (won || rising) {
+          const a = (this.time * 0.7 + this.seed[k]! * 6) / 2;
+          qx = 0; qy = Math.sin(a); qz = 0; qw = Math.cos(a);
+        }
+        mr[o] = qx; mr[o + 1] = qy; mr[o + 2] = qz; mr[o + 3] = qw;
+        ml[o] = this.shown[k] === PEARL || rising ? 1 : 0; ml[o + 1] = this.heat[k]!; ml[o + 2] = 0; ml[o + 3] = this.seed[k]!;
+      }
+    }
+    for (const [mesh, count] of [[this.cubes, nc], [this.numbers, nn], [this.mines, nm]] as const) {
+      mesh.geometry.instanceCount = count;
+      mesh.visible = count > 0;
+      for (const name of ['iPos', 'iRot', 'iLook']) {
+        const a = mesh.geometry.getAttribute(name) as InstancedBufferAttribute | undefined;
+        if (!a) continue;
+        a.clearUpdateRanges();
+        a.addUpdateRange(0, count * 4);
+        a.needsUpdate = true;
+      }
+    }
+    this.occ!.needsUpdate = true;
+  }
+
+  private draw() {
+    const cam = this.rig.camera, u = this.u;
+    u.uTime!.value = this.time;
+    u.uPitch!.value = this.pitch;
+    u.uAoPower!.value = 1 / (1 + (this.pitch - 1) * 1.6);
+    u.uWin!.value = this.win;
+    u.uFlash!.value = this.flash * 0.6;
+    // Sun from above, always a little behind the viewer's left shoulder so no side is ever lost in the dark.
+    const e = cam.matrixWorld.elements;
+    (u.uLight!.value as Vector3).set(-e[0]! * 0.5 + e[8]! * 0.62, 0.95 - e[2]! * 0.5 * 0 + e[9]! * 0.3, -e[2]! * 0.5 + e[10]! * 0.62).normalize();
+    const d = this.rig.distance, r = Math.hypot(...this.game!.topo.dims) * 0.5 * this.pitch;
+    (u.uFogRange!.value as Vector2).set(d - r * 0.45, d + r * 1.15);
+    (u.uInvProj!.value as Matrix4).copy(cam.projectionMatrixInverse);
+    (u.uCamWorld!.value as Matrix4).copy(cam.matrixWorld);
+    this.particles.setPointScale((this.size.h * this.renderer.getPixelRatio()) / (2 * Math.tan((cam.fov * Math.PI) / 360)));
+    for (let i = 0; i < 3; i++) {
+      const p = this.pulses[i];
+      if (p) (u.uPulse!.value as Vector4[])[i]!.set(p.c.x, p.c.y, p.c.z, p.age * p.speed);
+      (u.uPulseFade!.value as number[])[i] = p ? (1 - p.age / 1.4) ** 2 : 0;
+    }
+    this.particles.flush();
+    this.renderer.render(this.scene, cam);
+  }
+
+  /** For tests: the app can wait until nothing is moving. */
+  get idle() { return !this.busy; }
+  get themeId() { return this.theme.id; }
+  get padding() { return this.pad; }
+  get matrix() { return this.m; }
+}
+
+/** A contact mine: a ball with blunt horns. */
+function mineGeometry(): BufferGeometry {
+  const parts: BufferGeometry[] = [];
+  const add = (g: BufferGeometry) => {
+    const f = g.index ? g.toNonIndexed() : g;
+    f.deleteAttribute('uv');
+    parts.push(f);
+  };
+  const ball = new IcosahedronGeometry(0.29, 5);
+  ball.setAttribute('normal', new Float32BufferAttribute(Array.from(ball.getAttribute('position').array, (v) => v / 0.29), 3));
+  add(ball);
+  const y = new Vector3(0, 1, 0), q = new Quaternion(), dir = new Vector3();
+  const dirs: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) dirs.push([a, b, c]);
+  for (const d of dirs) {
+    q.setFromUnitVectors(y, dir.set(...d).normalize());
+    const horn = new CylinderGeometry(0.034, 0.05, 0.13, 10, 1, true).translate(0, 0.335, 0).applyQuaternion(q);
+    const tip = new SphereGeometry(0.036, 10, 6).translate(0, 0.4, 0).applyQuaternion(q);
+    add(horn); add(tip);
+  }
+  return mergeGeometries(parts)!;
+}

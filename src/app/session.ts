@@ -1,0 +1,466 @@
+import { computed, effect, signal } from '@preact/signals';
+import { sound } from '../audio/sound';
+import { FLAGGED, Game, HIDDEN, OPEN, type BoardSpec, type Move } from '../core/game';
+import { hint as findHint, type Hint } from '../core/hint';
+import { STOPS, daily, dayKey, levelSpec, type LevelId } from '../core/levels';
+import { freshSeed } from '../core/rng';
+import { SHAPE_NAMES, type ShapeId } from '../core/topology';
+import type { Axis, Stage } from '../render/stage';
+import { THEMES, type ThemeId } from '../render/themes';
+import { layOut } from './layout';
+import { DEFAULTS, EMPTY_LOG, read, readRaw, write, type Entry, type LastDive, type RunKind, type SavedRun, type Settings } from './store';
+import { TUTORIAL, tutorialGoal, type Lesson } from './tutorial';
+
+export type Panel = null | 'dive' | 'expedition' | 'logbook' | 'settings' | 'help' | 'pause';
+export type Tool = 'open' | 'mark';
+
+export interface Result {
+  won: boolean;
+  seconds: number;
+  best: number | null;
+  record: boolean;
+  assisted: boolean;
+  stars: number;
+  cause: 'opened' | 'misdefused' | null;
+}
+
+const matches = (q: string) => {
+  const m = matchMedia(q), s = signal(m.matches);
+  m.addEventListener('change', () => (s.value = m.matches));
+  return s;
+};
+const prefersDark = matches('(prefers-color-scheme: dark)');
+const prefersCalm = matches('(prefers-reduced-motion: reduce)');
+export const coarse = matches('(pointer: coarse)');
+
+export const settings = signal<Settings>(read('settings', DEFAULTS));
+export const log = signal(read('log', EMPTY_LOG));
+export const themeId = computed<ThemeId>(() => {
+  const t = settings.value.theme;
+  return t !== 'auto' && t in THEMES ? t : prefersDark.value ? 'night' : 'chart';
+});
+export const calm = computed(() => settings.value.motion === 'reduced' || (settings.value.motion === 'auto' && prefersCalm.value));
+export const set = <K extends keyof Settings>(k: K, v: Settings[K]) => {
+  settings.value = { ...settings.value, [k]: v };
+  write('settings', settings.value);
+};
+
+export const screen = signal<'title' | 'play'>('title');
+export const panel = signal<Panel>(null);
+export const tool = signal<Tool>('open');
+export const minesLeft = signal(0);
+export const progress = signal(0);
+export const seconds = signal(0);
+export const status = signal<Game['status']>('ready');
+export const spec = signal<BoardSpec | null>(null);
+export const run = signal<RunKind>({ kind: 'free', key: '', label: '' });
+export const hint = signal<Hint | null>(null);
+export const result = signal<Result | null>(null);
+export const toast = signal<{ text: string; id: number } | null>(null);
+export const peel = signal(0);
+export const peelMax = signal(1);
+export const spread = signal(0);
+export const focusing = signal(false);
+export const lesson = signal<Lesson | null>(null);
+export const saved = signal<SavedRun | null>(readRaw<SavedRun>('run'));
+export const hintsUsed = signal(0);
+/** How the player last pointed at something, so instructions use the right words. */
+export const pointer = signal<'mouse' | 'trackpad' | 'touch'>(coarse.value ? 'touch' : /Mac/.test(navigator.userAgent) ? 'trackpad' : 'mouse');
+
+let toastId = 0;
+export function say(text: string) {
+  const id = ++toastId;
+  toast.value = { text, id };
+  setTimeout(() => { if (toast.value?.id === id) toast.value = null; }, 3200);
+}
+
+export const formatTime = (s: number) => {
+  const t = Math.floor(s), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+};
+
+/** Owns the current run: turns player intent into rules, and rules into pictures and sound. */
+class Session {
+  stage!: Stage;
+  game!: Game;
+  private rewinds = 0;
+  /** What a lost and rewound dive has already added to the logbook. */
+  private logged = { seconds: 0, cubes: 0 };
+  private placing = false;
+  private token = 0;
+  private lastTick = 0;
+  private resultTimer = 0;
+  private lessonStep = 0;
+  private axis: { axis: Axis; from: 1 | -1 } | null = null;
+
+  attach(stage: Stage) {
+    this.stage = stage;
+    stage.onCue = (c) => {
+      const pan = 'i' in c ? (stage.project(c.i).x / innerWidth) * 2 - 1 : 0;
+      switch (c.t) {
+        case 'open': if (c.wave < 1 || Math.random() < 0.3) sound.open(c.value, c.wave, pan); break;
+        case 'flag': sound.flag(c.on, pan); break;
+        case 'defuse': sound.defuse(pan); this.buzz(14); break;
+        case 'boom': sound.boom(pan); this.buzz([70, 40, 120]); break;
+        case 'chain': sound.chain(pan); break;
+        case 'home': sound.home(); break;
+        case 'pearl': sound.pearl(c.k, pan); break;
+      }
+    };
+    effect(() => stage.setTheme(THEMES[themeId.value]));
+    effect(() => { stage.setReducedMotion(calm.value); });
+    effect(() => stage.setPlainNumbers(settings.value.plainNumbers));
+    effect(() => { sound.setVolume(settings.value.volume); sound.setAmbience(settings.value.ambience); });
+    document.addEventListener('visibilitychange', () => {
+      sound.suspend(document.hidden);
+      if (document.hidden) this.persist();
+    });
+    addEventListener('pagehide', () => this.persist());
+    this.demo();
+  }
+
+  /** The board that turns behind the title. */
+  demo() {
+    const s: BoardSpec = { shape: 'block', dims: [5, 5, 5], mines: 15, mode: 'classic', seed: freshSeed(), noGuess: false };
+    this.load(new Game(s), { kind: 'free', key: 'demo', label: '' }, 0);
+    const start = this.game.topo.cells[Math.floor(Math.random() * this.game.topo.cells.length)]!;
+    const token = this.token;
+    void layOut(s, start).then((l) => {
+      if (token !== this.token) return;
+      this.game.place(l.mines, l.proven);
+      setTimeout(() => { if (token === this.token) this.stage.play(this.game.open(start), start); }, 700);
+    });
+    if (!calm.value) this.stage.rig.drift = 0.14;
+    screen.value = 'title';
+  }
+
+  private load(game: Game, kind: RunKind, secs: number, hints = 0, rewinds = 0) {
+    this.token++;
+    clearTimeout(this.resultTimer);
+    this.game = game;
+    this.placing = false;
+    this.rewinds = rewinds;
+    this.logged = { seconds: 0, cubes: 0 };
+    this.axis = null;
+    run.value = kind;
+    spec.value = game.spec;
+    seconds.value = secs;
+    hintsUsed.value = hints;
+    hint.value = null;
+    result.value = null;
+    lesson.value = null;
+    peel.value = spread.value = 0;
+    focusing.value = false;
+    tool.value = 'open';
+    peelMax.value = Math.max(...game.topo.dims) - 1;
+    this.stage.setGame(game);
+    this.sync();
+  }
+
+  // ---------------------------------------------------------------- starting
+
+  begin(s: BoardSpec, kind: RunKind, start?: number) {
+    this.load(new Game(s), kind, 0);
+    screen.value = 'play';
+    panel.value = null;
+    this.stage.rig.drift = 0;
+    this.stage.rig.resetView();
+    this.saveRun(null);
+    if (start !== undefined) void this.first(start);
+  }
+
+  free(level: LevelId | 'custom', shape: ShapeId, mode: 'classic' | 'sweep', custom?: { dims: [number, number, number]; mines: number }) {
+    const seed = freshSeed(), noGuess = settings.value.noGuess;
+    const s: BoardSpec = level === 'custom'
+      ? { shape, mode, seed, noGuess, dims: custom!.dims, mines: custom!.mines }
+      : levelSpec(level, shape, mode, seed, noGuess);
+    write('dive', { level, shape, mode, dims: s.dims, mines: s.mines } satisfies Record<keyof LastDive, unknown>);
+    const key = level === 'custom' ? `custom ${shape} ${s.dims.join('x')} ${s.mines} ${mode}` : `${level} ${shape} ${mode}`;
+    const label = `${level === 'custom' ? s.dims.join('×') : { easy: 'Easy', medium: 'Medium', hard: 'Hard' }[level]} ${SHAPE_NAMES[shape].toLowerCase()}${mode === 'sweep' ? ', sweep' : ''}`;
+    this.begin(s, { kind: 'free', key, label });
+  }
+
+  stop(id: number) {
+    const s = STOPS[id - 1];
+    if (s) this.begin(s.spec, { kind: 'stop', id });
+  }
+  daily() {
+    const d = daily(dayKey());
+    this.begin(d.spec, { kind: 'daily', day: d.day }, d.start);
+  }
+  tutorial() {
+    this.begin(TUTORIAL.spec, { kind: 'tutorial' });
+    this.lessonStep = 0;
+    this.teach();
+  }
+
+  /** Same settings, new water. Fixed boards stay the same board. */
+  again() {
+    const r = run.value;
+    if (r.kind === 'daily') this.daily();
+    else if (r.kind === 'tutorial') this.tutorial();
+    else if (r.kind === 'stop') this.stop(r.id);
+    else this.begin({ ...this.game.spec, seed: freshSeed(), noGuess: settings.value.noGuess }, r);
+  }
+
+  resume() {
+    const s = saved.value;
+    if (!s) return;
+    try {
+      const g = Game.load(s.game);
+      this.load(g, s.run, s.seconds, s.hints, s.rewinds);
+      this.stage.rig.drift = 0;
+      this.stage.rig.resetView();
+      screen.value = 'play';
+      panel.value = null;
+    } catch {
+      this.saveRun(null);
+      say('That dive could not be restored.');
+    }
+  }
+
+  quit() {
+    this.persist();
+    panel.value = null;
+    this.demo();
+  }
+
+  // ---------------------------------------------------------------- saving
+
+  private saveRun(s: SavedRun | null) { saved.value = s; write('run', s); }
+  persist() {
+    if (screen.value !== 'play' || run.value.kind === 'tutorial') return;
+    if (this.game.status === 'playing')
+      this.saveRun({ run: run.value, game: this.game.save(), seconds: seconds.value, hints: hintsUsed.value, rewinds: this.rewinds });
+  }
+
+  // ---------------------------------------------------------------- playing
+
+  get canAct() {
+    return screen.value === 'play' && !panel.value && !this.placing && !this.game.over;
+  }
+
+  /** Click, tap or Space. viaTool: obey the chosen tool. */
+  primary(i: number, viaTool = true) {
+    if (!this.canAct) return;
+    if (i < 0) { this.unfocus(); this.clearHint(); return; }
+    const s = this.game.state[i]!;
+    if (s === OPEN) {
+      if (this.game.canChord(i)) return this.commit(this.game.chord(i), i);
+      return this.toggleFocus(i);
+    }
+    if (viaTool && tool.value === 'mark') return this.secondary(i);
+    if (s === FLAGGED) { sound.deny(); say('Flagged. Remove the flag to open it.'); return; }
+    if (!this.game.placed) return void this.first(i);
+    this.commit(this.game.open(i), i);
+  }
+
+  /** Right click, two-finger click, hold or F. */
+  secondary(i: number) {
+    if (!this.canAct || i < 0) return;
+    const g = this.game;
+    if (g.state[i] === OPEN) {
+      if (g.canMarkAll(i)) return this.commit(g.markAll(i), i);
+      return this.toggleFocus(i);
+    }
+    if (g.spec.mode === 'sweep' && !g.placed) { say('Open a cube first.'); sound.deny(); return; }
+    this.commit(g.mark(i), i);
+    if (g.spec.mode === 'classic') this.buzz(12);
+  }
+
+  private async first(i: number) {
+    this.placing = true;
+    const token = this.token;
+    this.stage.press(i);
+    const l = await layOut(this.game.spec, i);
+    if (token !== this.token) return;
+    this.placing = false;
+    this.stage.press(-1);
+    this.game.place(l.mines, l.proven);
+    this.lastTick = performance.now();
+    if (this.game.spec.noGuess && !l.proven) say('Too dense to rule out guessing on this one.');
+    this.commit(this.game.open(i), i);
+  }
+
+  private commit(move: Move, i: number) {
+    if (!move.length) return;
+    this.clearHint();
+    this.stage.play(move, i);
+    this.sync();
+    if (this.stage.focus >= 0) {
+      const f = this.stage.focus;
+      const left = this.game.topo.neighbors[f]!.some((n) => this.game.state[n] === HIDDEN);
+      if (!left || !this.game.values[f]) this.unfocus();
+    }
+    const end = move.at(-1)!;
+    if (end.t === 'won') this.finish(true, null);
+    else if (end.t === 'boom') this.finish(false, end.cause);
+    else { this.persist(); this.teach(); }
+  }
+
+  private toggleFocus(i: number) {
+    if (this.stage.focus === i) return this.unfocus();
+    this.stage.setFocus(i);
+    focusing.value = true;
+    sound.focus(true);
+    this.teach();
+  }
+  unfocus() {
+    if (this.stage.focus < 0) return false;
+    this.stage.setFocus(-1);
+    focusing.value = false;
+    sound.focus(false);
+    this.teach();
+    return true;
+  }
+
+  private sync() {
+    const g = this.game;
+    minesLeft.value = g.minesLeft;
+    progress.value = g.progress;
+    status.value = g.status;
+  }
+
+  // ---------------------------------------------------------------- help
+
+  askHint() {
+    if (!this.canAct) return;
+    if (!this.game.placed) { say('Any cube is safe to start with.'); return; }
+    this.unfocus();
+    if (peel.value) this.setPeel(0);
+    const h = findHint(this.game);
+    if (h.kind !== 'none') hintsUsed.value++;
+    hint.value = h;
+    this.stage.setHint(h.cells, h.because, h.kind === 'safe' || h.kind === 'wrong-flag' ? 'safe' : 'danger');
+    sound.ping();
+  }
+  clearHint() {
+    if (!hint.value) return;
+    hint.value = null;
+    this.stage.setHint([], [], 'plain');
+  }
+
+  rewind() {
+    if (!this.game.rewind()) return;
+    clearTimeout(this.resultTimer);
+    this.rewinds++;
+    result.value = null;
+    this.stage.recover();
+    this.stage.rig.halt();
+    sound.home();
+    this.sync();
+    this.lastTick = performance.now();
+    this.persist();
+  }
+
+  setPeel(depth: number) {
+    const d = this.game.topo.dims;
+    if (!peel.value || !this.axis) this.axis = this.stage.facingAxis();
+    const max = d[this.axis.axis] - 1;
+    peelMax.value = max;
+    const v = Math.max(0, Math.min(max, Math.round(depth)));
+    if (v === peel.value) return;
+    peel.value = v;
+    this.unfocus();
+    this.stage.setPeel(v ? { ...this.axis, depth: v } : null);
+    sound.layer(v);
+    if (!v) { this.axis = null; peelMax.value = Math.max(...d) - 1; }
+  }
+  setSpread(s: number) {
+    spread.value = Math.max(0, Math.min(1.2, s));
+    this.stage.setSpread(spread.value);
+  }
+
+  buzz(p: number | number[]) {
+    if (settings.value.haptics && 'vibrate' in navigator) try { navigator.vibrate(p); } catch { /* not allowed */ }
+  }
+
+  // ---------------------------------------------------------------- tutorial
+
+  /** Move to the first lesson the player has not met yet. */
+  teach(orbited = false) {
+    if (run.value.kind !== 'tutorial' || this.game.over) return;
+    const steps = TUTORIAL.lessons;
+    const cur = steps[this.lessonStep];
+    if (cur && lesson.value === cur && cur.done(this.game, this.stage.focus, orbited)) this.lessonStep++;
+    // Skip lessons the board can no longer show.
+    while (steps[this.lessonStep]?.goal && !tutorialGoal(steps[this.lessonStep]!, this.game)) this.lessonStep++;
+    const next = steps[this.lessonStep] ?? null;
+    if (lesson.value !== next) {
+      lesson.value = next;
+      const goal = next && tutorialGoal(next, this.game);
+      this.stage.setHint(goal?.cells ?? [], goal?.because ?? [], goal?.tone ?? 'plain');
+    }
+  }
+
+  // ---------------------------------------------------------------- ending
+
+  private finish(won: boolean, cause: Result['cause']) {
+    const r = run.value, t = seconds.value;
+    const assisted = hintsUsed.value > 0 || this.rewinds > 0;
+    lesson.value = null;
+    focusing.value = false;
+    peel.value = spread.value = 0;
+    this.axis = null;
+    this.stage.hover(-1);
+    if (!won) { this.stage.setFocus(-1); this.stage.setPeel(null); this.stage.setSpread(0); }
+
+    const l = structuredClone(log.value);
+    let best: number | null = null, record = false, stars = 0;
+    if (r.kind !== 'tutorial') {
+      const key = r.kind === 'free' ? r.key : r.kind === 'daily' ? 'daily' : `stop ${r.id}`;
+      const e: Entry = l.entries[key] ?? { played: 0, won: 0, best: null, streak: 0, bestStreak: 0 };
+      // A rewound dive was already counted when it was lost.
+      if (!this.rewinds) e.played++;
+      if (won) {
+        e.won++;
+        if (!assisted) {
+          e.streak++;
+          e.bestStreak = Math.max(e.bestStreak, e.streak);
+          record = e.best === null || t < e.best;
+          if (record) e.best = t;
+        }
+        l.mines += this.game.spec.mines;
+      } else e.streak = 0;
+      best = e.best;
+      l.entries[key] = e;
+      const cubes = this.game.topo.cells.length - this.game.spec.mines - this.game.safeRemaining;
+      l.seconds += t - this.logged.seconds;
+      l.cubes += cubes - this.logged.cubes;
+      this.logged = { seconds: t, cubes };
+      if (won && r.kind === 'stop') {
+        stars = assisted ? 1 : t <= STOPS[r.id - 1]!.par ? 3 : 2;
+        l.stars[r.id] = Math.max(l.stars[r.id] ?? 0, stars);
+      }
+      if (won && r.kind === 'daily' && (!l.dailies[r.day] || (!assisted && (!l.dailies[r.day]!.clean || t < l.dailies[r.day]!.time))))
+        l.dailies[r.day] = { time: t, clean: !assisted };
+      log.value = l;
+      write('log', l);
+      this.saveRun(null);
+    } else if (won) write('taught', { yes: true });
+
+    const out: Result = { won, seconds: t, best, record: record && !assisted, assisted, stars, cause };
+    if (won) setTimeout(() => sound.win(), 500);
+    const token = this.token;
+    this.resultTimer = window.setTimeout(() => { if (token === this.token) result.value = out; }, calm.value ? 500 : won ? 1900 : 2500);
+  }
+
+  /** Runs every frame, before the stage draws. */
+  tick(now: number) {
+    if (screen.value === 'play' && this.game.status === 'playing' && !panel.value && !document.hidden) {
+      // A frame gap longer than a second means the page was asleep, not that the player was thinking.
+      seconds.value += Math.min(1000, Math.max(0, now - this.lastTick)) / 1000;
+    }
+    this.lastTick = now;
+  }
+}
+export const session = new Session();
+
+export function dailyStreak(l = log.value): number {
+  const d = new Date();
+  if (!l.dailies[dayKey(d)]) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (l.dailies[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+export const stopUnlocked = (id: number, l = log.value) => id <= Object.keys(l.stars).length + 2;

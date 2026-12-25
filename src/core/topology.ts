@@ -1,16 +1,21 @@
 export type Dims = readonly [number, number, number];
 
 export const SHAPES = [
-  'block', 'shell', 'sphere', 'diamond', 'pyramid', 'ring', 'cross', 'frame', 'hourglass', 'stairs', 'pillars', 'arch',
+  'block', 'shell', 'sphere', 'diamond', 'pyramid', 'ring', 'cross', 'wave', 'hourglass', 'stairs', 'spindle', 'arch',
 ] as const;
 export type ShapeId = (typeof SHAPES)[number];
 
 export const SHAPE_NAMES: Record<ShapeId, string> = {
   block: 'Block', shell: 'Hollow', sphere: 'Sphere', diamond: 'Diamond', pyramid: 'Pyramid', ring: 'Ring',
-  cross: 'Cross', frame: 'Frame', hourglass: 'Hourglass', stairs: 'Stairs', pillars: 'Pillars', arch: 'Arch',
+  cross: 'Cross', wave: 'Wave', hourglass: 'Hourglass', stairs: 'Stairs', spindle: 'Spindle', arch: 'Arch',
 };
 
-/** u, v, w are cell centres mapped to -1..1 along each axis. */
+/**
+ * Avoid limbs exactly two cubes thick: the pair across them would touch the same cubes, and no logic can
+ * tell such twins apart. One thick is fine, three or more is fine.
+ *
+ * u, v, w are cell centres mapped to -1..1 along each axis.
+ */
 type Test = (u: number, v: number, w: number, x: number, y: number, z: number, d: Dims) => boolean;
 
 const tests: Record<ShapeId, Test> = {
@@ -24,13 +29,12 @@ const tests: Record<ShapeId, Test> = {
     const r = Math.hypot(u, w) - 0.66;
     return r * r + v * v * 0.12 <= 0.12;
   },
-  cross: (u, v, w) => +(Math.abs(u) < 0.4) + +(Math.abs(v) < 0.4) + +(Math.abs(w) < 0.4) >= 2,
-  frame: (_u, _v, _w, x, y, z, d) =>
-    +(x < 2 || x >= d[0] - 2) + +(y < 2 || y >= d[1] - 2) + +(z < 2 || z >= d[2] - 2) >= 2,
+  cross: (u, v, w) => +(Math.abs(u) < 0.42) + +(Math.abs(v) < 0.42) + +(Math.abs(w) < 0.42) >= 2,
+  wave: (u, v) => Math.abs(v - 0.42 * Math.sin(u * Math.PI)) <= 0.52,
   hourglass: (u, v, w) => Math.max(Math.abs(u), Math.abs(w)) <= 0.3 + Math.abs(v) * 0.75,
   stairs: (_u, _v, _w, x, y, _z, d) => y / d[1] <= x / d[0] + 0.001,
-  pillars: (u, v, w) => Math.abs(v) > 0.7 || (Math.abs(u) > 0.4 && Math.abs(w) > 0.4),
-  arch: (u, v) => Math.hypot(u, (v + 1) / 2) > 0.52,
+  spindle: (u, v, w) => Math.abs(v) > 0.72 || (Math.abs(u) < 0.45 && Math.abs(w) < 0.45),
+  arch: (u, v, _w, _x, _y, _z, d) => Math.hypot(u, (v + 1) / 2) > 1 - (d[0] >= 7 ? 6 : 2) / d[0] + 0.01,
 };
 
 /** Which cells exist, and who touches whom. Immutable once built. */
