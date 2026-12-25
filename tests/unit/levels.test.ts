@@ -33,6 +33,20 @@ describe('content', () => {
   });
 });
 
+describe('a first click', () => {
+  it.each(SHAPES)('never wins an easy %s outright', (shape) => {
+    const t = topology(shape, LEVELS.easy.dims);
+    for (let seed = 0; seed < 150; seed++) {
+      const s = levelSpec('easy', shape, 'classic', seed, true), start = t.cells[(seed * 31) % t.cells.length]!;
+      const g = new Game(s), l = generate(t, s, start);
+      g.place(l.mines, l.proven);
+      g.open(start);
+      expect(g.status, `seed ${seed}`).toBe('playing');
+      expect(l.proven).toBe(true);
+    }
+  });
+});
+
 describe('custom blocks', () => {
   it.each(SHAPES)('%s never needs a guess, however thin or crowded', (shape) => {
     for (const d of [[4, 4, 5], [4, 12, 4], [12, 4, 4], [4, 4, 12], [6, 6, 6], [8, 4, 8]] as Dims[]) {

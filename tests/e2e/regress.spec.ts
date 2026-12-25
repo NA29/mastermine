@@ -400,3 +400,77 @@ test('numbers keep their size whatever is pointed at, hinted or in front of them
   await page.keyboard.press('h');
   expect(await sizes()).toEqual([1]);
 });
+
+test('a cube that has just popped back cannot be opened, flagged or defused by a late click', async ({ page }) => {
+  await visit(page); await dive(page); await openFirst(page);
+  const r = await page.evaluate(async () => {
+    const { session: s, stage } = window.determine, g = s.game;
+    const near = g.topo.cells.find((c: number) => g.state[c] === 1 && g.values[c] && stage.reachable(c));
+    const away = g.topo.cells.find((c: number) => !g.state[c] && !g.mines[c] && !g.topo.neighbors[near].includes(c));
+    stage.setFocus(near); stage.setFocus(-1);
+    s.primary(away); s.secondary(away);
+    const early = g.state[away];
+    await new Promise((r) => setTimeout(r, 420));
+    s.primary(away);
+    return { early, later: g.state[away] };
+  });
+  expect(r).toEqual({ early: 0, later: 1 });
+});
+
+test('a hint opening or closing never shifts where clicks land, not even for one frame', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page); await dive(page);
+  const moved = await page.evaluate(async () => {
+    const { session, stage } = window.determine;
+    session.primary(session.game.topo.cells.at(-1));
+    await new Promise((r) => setTimeout(r, 1500));
+    const c = session.game.topo.cells[0], at = () => stage.project(c), before = at();
+    const h = stage.size.h, w = stage.size.w, pad = { ...stage.rig.goalPad };
+    stage.resize(w, h, { top: pad.top * h, bottom: pad.bottom * h, left: pad.left * w });
+    const after = at();
+    return Math.hypot(after.x - before.x, after.y - before.y);
+  });
+  expect(moved).toBeLessThan(0.5);
+});
+
+for (const mode of ['classic', 'sweep'] as const) test(`${mode}: what was aimed at is what gets clicked, however quickly`, async ({ page }) => {
+  await visit(page);
+  const r = await page.evaluate(async (mode) => {
+    const { session: s, stage, app } = window.determine, wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
+    const pick = (x: number, y: number) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
+    const aim = (c: number) => {
+      const q = stage.project(c);
+      for (const [dx, dy] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9], [16, 16], [-16, 16], [16, -16], [-16, -16]] as const) {
+        const x = q.x + dx, y = q.y + dy;
+        if ([[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([a, b]) => pick(x + a!, y + b!) === c)) return [x, y] as const;
+      }
+      return null;
+    };
+    const wrong: string[] = [];
+    let acts = 0;
+    while (performance.now() - began < 14_000) {
+      s.free('easy', mode === 'sweep' ? 'sphere' : 'block', mode);
+      const g = s.game, all = g.topo.cells;
+      s.primary(all[Math.floor(Math.random() * all.length)]);
+      await wait(250);
+      for (let k = 0; k < 90 && g.status === 'playing'; k++) {
+        s.askHint();
+        const h = app.hint.value;
+        while (stage.rig.turning) await wait(16);
+        for (const c of h.cells) {
+          if (g.state[c] || g.over) continue;
+          const act = (i: number) => (h.kind === 'mine' ? s.secondary(i) : s.primary(i, false)), at = aim(c);
+          if (!at) { act(c); continue; }
+          await wait(Math.random() * 60);
+          const hit = pick(...at), was = hit >= 0 ? g.state[hit] : 1;
+          acts++;
+          if (hit >= 0) act(hit);
+          if (hit !== c && was === 0 && g.state[hit] !== 0) wrong.push(`aimed at ${c}, got ${hit}`);
+        }
+      }
+    }
+    return { acts, wrong };
+  }, mode);
+  expect(r.wrong).toEqual([]);
+  expect(r.acts).toBeGreaterThan(20);
+});

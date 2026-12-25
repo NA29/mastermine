@@ -343,6 +343,7 @@ class Session {
       // Clicks meant for a cube land on numbers all the time. That must not move the view.
       return this.stage.focus >= 0 || settings.value.zoomNumbers ? this.isolate(i) : this.ask(i);
     }
+    if (this.stage.justBack(i)) return;
     if (viaTool && tool.value === 'mark') return this.secondary(i);
     // Nobody means to open the cube a hint has just called a mine.
     if (s === HIDDEN && hint.value?.kind === 'mine' && hint.value.cells.includes(i)) return this.secondary(i);
@@ -359,6 +360,7 @@ class Session {
       if (g.canMarkAll(i)) return this.commit(g.markAll(i), i);
       return this.stage.focus >= 0 || pointer.value === 'touch' ? this.isolate(i) : this.ask(i);
     }
+    if (this.stage.justBack(i)) return;
     if (g.spec.mode === 'sweep' && !g.placed) { say('Open a cube first.'); sound.deny(); return; }
     this.commit(g.mark(i), i);
     if (g.spec.mode === 'classic') this.buzz(12);

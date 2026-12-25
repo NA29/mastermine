@@ -11,6 +11,9 @@ export interface Pad { top: number; bottom: number; left: number }
  * Turntable camera. Input moves a goal; the camera chases it with frame-rate independent damping,
  * so every input device feels the same at 60 and 120 Hz.
  */
+/** How tightly the view follows when the player moves it. Anything slower is the game moving it. */
+const HAND = 26;
+
 export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
   yaw = 0.62;
@@ -31,7 +34,7 @@ export class Rig {
   private goalPad = { top: 0, bottom: 0, left: 0 };
   private trauma = 0;
   private grabbed = false;
-  private follow = 26;
+  private follow = HAND;
   drift = 0;
   reduced = false;
   private readonly tmp = new Vector3();
@@ -43,8 +46,8 @@ export class Rig {
     this.aspect = w / h;
     this.goalPad = { top: pad.top / h, bottom: pad.bottom / h, left: pad.left / w };
     if (!glide || this.reduced) this.pad = { ...this.goalPad };
-    this.camera.aspect = this.aspect;
-    this.camera.updateProjectionMatrix();
+    // Clicks are matched against this matrix, also before the next frame is drawn.
+    this.project();
   }
 
   /** Tell the rig how large the board is, in world units. */
@@ -70,9 +73,10 @@ export class Rig {
   get spinning() {
     return Math.abs(this.vYaw) + Math.abs(this.vPitch) > 0.9;
   }
-  /** Turning by itself, to show something. What is under the pointer now is not what was a moment ago. */
+  /** Moving by itself, to show something or to go home. What is under the pointer now is not what was a moment ago. */
   get turning() {
-    return this.follow === 7 && Math.abs(this.goalYaw - this.yaw) + Math.abs(this.goalPitch - this.pitch) > 0.12;
+    return this.follow !== HAND && (Math.abs(this.goalYaw - this.yaw) + Math.abs(this.goalPitch - this.pitch) > 0.015 ||
+      Math.abs(this.goalZoom / this.zoom - 1) > 0.015 || this.goalTarget.distanceToSquared(this.target) > 0.004);
   }
   get settled() {
     return !this.grabbed && Math.abs(this.vYaw) + Math.abs(this.vPitch) < 1e-3 && this.trauma < 1e-3 && !this.drift &&
@@ -102,13 +106,14 @@ export class Rig {
     this.vYaw = this.vPitch = 0;
   }
   orbit(dYaw: number, dPitch: number) {
-    this.follow = 26;
+    this.follow = HAND;
     this.goalYaw += dYaw;
     this.goalPitch = clamp(this.goalPitch + dPitch, -PITCH_LIMIT, PITCH_LIMIT);
   }
 
   /** factor < 1 moves closer. nx, ny: the screen point (-1..1) to keep still. */
   zoomBy(factor: number, nx = 0, ny = 0) {
+    this.follow = HAND;
     const before = this.goalZoom;
     // Close enough to read one cube, never inside it.
     this.goalZoom = clamp(before * factor, Math.min(before, Math.max(0.16, 5 / this.fitDistance)), 1.5);
@@ -125,6 +130,7 @@ export class Rig {
   }
   /** Slide the view by a screen distance given in fractions of the screen height. */
   pan(dx: number, dy: number) {
+    this.follow = HAND;
     this.axes();
     const s = 2 * this.distance * Math.tan((FOV * Math.PI) / 360);
     this.goalTarget.addScaledVector(this.right, -dx * s).addScaledVector(this.up, dy * s);
@@ -182,6 +188,19 @@ export class Rig {
     this.up.setFromMatrixColumn(this.camera.matrixWorld, 1);
   }
 
+  private project() {
+    const c = this.camera, d = this.distance;
+    // Centre the board in the space between the top bar and the dock.
+    const shift = (this.pad.bottom - this.pad.top) / 2;
+    c.aspect = this.aspect;
+    c.near = Math.max(0.1, d - this.radius * 4);
+    c.far = d + this.radius * 8 + 60;
+    c.updateProjectionMatrix();
+    c.projectionMatrix.elements[9]! -= shift * 2;
+    c.projectionMatrix.elements[8]! -= this.pad.left;
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+  }
+
   update(dt: number, time: number) {
     if (!this.grabbed) {
       this.goalYaw += (this.vYaw + this.drift) * dt;
@@ -213,14 +232,7 @@ export class Rig {
       c.rotateY(Math.sin(time * 53 + 2) * 0.014 * s);
       c.rotateZ(Math.sin(time * 47 + 4) * 0.022 * s);
     }
-    // Centre the board in the space between the top bar and the dock.
-    const shift = (this.pad.bottom - this.pad.top) / 2;
-    c.near = Math.max(0.1, d - this.radius * 4);
-    c.far = d + this.radius * 8 + 60;
-    c.updateProjectionMatrix();
-    c.projectionMatrix.elements[9]! -= shift * 2;
-    c.projectionMatrix.elements[8]! -= this.pad.left;
-    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    this.project();
     c.updateMatrixWorld();
   }
 }

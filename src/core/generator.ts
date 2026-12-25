@@ -54,6 +54,8 @@ function attempt(topo: Topology, spec: Ask, start: number, restarts: number): La
 
   let attempts = 0;
   let best: { mines: Uint8Array; opened: number } | null = null;
+  /** Solvable, but the first click would win it. Only for blocks that offer nothing better. */
+  let over: Uint8Array | null = null;
   for (let restart = 0; restart < (spec.noGuess ? restarts : 1); restart++) {
     let mines = scatter(topo, pool, spec.mines, r);
     if (!spec.noGuess) return { mines: list(topo, mines), proven: false, attempts: 1 };
@@ -66,13 +68,26 @@ function attempt(topo: Topology, spec: Ask, start: number, restarts: number): La
       attempts++;
       if (tried.opened >= result.opened) { mines = next; result = tried; }
     }
-    if (result.solved) return { mines: list(topo, mines), proven: true, attempts };
+    if (result.solved) {
+      if (!instant(topo, mines, start)) return { mines: list(topo, mines), proven: true, attempts };
+      over ??= mines;
+      continue;
+    }
     if (!best || result.opened > best.opened) best = { mines, opened: result.opened };
   }
+  if (over) return { mines: list(topo, over), proven: true, attempts };
   return { mines: list(topo, best!.mines), proven: false, attempts };
 }
 
 const list = (topo: Topology, mines: Uint8Array) => topo.cells.filter((c) => mines[c]);
+
+/** Does opening the first cube clear the whole block? That is no game, and a best time nobody can beat. */
+function instant(topo: Topology, mines: Uint8Array, start: number) {
+  const free = (c: number) => !topo.neighbors[c]!.some((n) => mines[n]);
+  const seen = new Set([start]);
+  for (const c of seen) if (free(c)) for (const n of topo.neighbors[c]!) seen.add(n);
+  return seen.size === topo.cells.length - mines.reduce((a, b) => a + b, 0);
+}
 
 function scatter(topo: Topology, pool: number[], count: number, r: Rng) {
   const bag = pool.slice();

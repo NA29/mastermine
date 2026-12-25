@@ -93,6 +93,8 @@ export class Stage {
   private hovered = -1;
   private focused = -1;
   private asked = -1;
+  /** When each closed cube last returned after being out of the way. */
+  private cameBack = new Float64Array(0);
   private hintCells = new Set<number>();
   private hintBecause = new Set<number>();
   private hintTone: Tone = 'plain';
@@ -245,6 +247,7 @@ export class Stage {
     this.rig.home();
     this.buildMeshes();
     this.retarget();
+    this.cameBack.fill(-1e9);
   }
 
   private buildMeshes() {
@@ -280,6 +283,7 @@ export class Stage {
     this.numbers.material.depthWrite = false;
     this.soup = new Float32Array(this.n * 8);
     this.soupSlot = new Int32Array(this.n);
+    this.cameBack = new Float64Array(this.n);
     this.em = new Float32Array(this.n); this.emT = new Float32Array(this.n);
     this.veil = new Float32Array(this.n); this.veilT = new Float32Array(this.n);
     this.box = new Float32Array(this.n * 4);
@@ -397,6 +401,9 @@ export class Stage {
     this.rig.frame(this.v.set(d[0], d[1], d[2]).multiplyScalar(1 + s * 0.8));
     this.wake();
   }
+  /** Popped back a moment ago, perhaps under a click that was meant for what was behind it. */
+  justBack(cell: number) { return performance.now() - this.cameBack[this.slot[cell]!]! < 350; }
+
   /** Can the player point at this cell right now? */
   reachable(cell: number): boolean {
     const g = this.game;
@@ -444,6 +451,7 @@ export class Stage {
         else if (this.hintLens && !this.hintLens.has(cell)) cube = SPECK;
         else if (this.pressed === cell) cube = 0.9;
       }
+      if (closed && cube > 0.5 && this.scT[k]! < 0.5) this.cameBack[k] = performance.now();
       this.scT[k] = cube;
 
       let num = 0;

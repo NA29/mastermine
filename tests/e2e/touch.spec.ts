@@ -51,7 +51,7 @@ for (const [w, h] of [[360, 640], [393, 852], [852, 393], [768, 1024]] as const)
     for (const b of ['New game', 'Daily', 'Missions', 'Settings']) await expect(page.getByRole('button', { name: new RegExp(b) })).toBeInViewport({ ratio: 0.9 });
     await dive(page, 'Easy');
     expect(await wide()).toEqual([]);
-    const boxes = await page.evaluate(() => ['.dock', '.depth', '.console'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as const; }));
+    const boxes = await page.evaluate(() => ['.dock', '.console', '.left'].map((s) => { const r = document.querySelector(s)!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as const; }));
     for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) {
       const [p, q] = [boxes[a]!, boxes[b]!];
       expect(p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3], `${a} overlaps ${b}`).toBe(false);
