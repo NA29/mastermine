@@ -1,5 +1,6 @@
 import * as a from '../app/session';
 import { readRaw, write } from '../app/store';
+import { source } from './source';
 import type { Pulse } from './wire';
 
 /* Anonymous totals. What leaves here is "one medium game was started", never who, where or when exactly. */
@@ -12,15 +13,16 @@ const quiet = () => {
 export const muzzled = quiet();
 const allowed = () => a.settings.value.share && !muzzled;
 
-let games: Pulse['games'] = [], visit: Pulse['visit'], timer = 0;
+let games: Pulse['games'] = [], visit: Pulse['visit'], first: Pulse['first'], broke: Pulse['broke'], timer = 0;
+let failed = false;
 
 function flush() {
   clearTimeout(timer);
   timer = 0;
-  if (!games.length && !visit) return;
-  const body = JSON.stringify({ games: games.slice(0, 40), visit } satisfies Pulse);
+  if (!games.length && !visit && !first && !broke) return;
+  const body = JSON.stringify({ games: games.slice(0, 40), visit, first, broke } satisfies Pulse);
   games = games.slice(40);
-  visit = undefined;
+  visit = first = broke = undefined;
   // Leaves on its own even when the page is closing. If nobody is there to hear it, nothing is lost.
   try { navigator.sendBeacon(new URL('api/pulse', document.baseURI), new Blob([body], { type: 'application/json' })); } catch { /* fine */ }
 }
@@ -30,10 +32,25 @@ const level = (): Pulse['games'][number]['level'] => {
   return r.kind === 'free' ? (r.key.split(' ')[0] as 'easy') : r.kind;
 };
 
+/** The game could not run. Once per page is enough, and it goes out at once: the player is about to leave. */
+export function stopped(why: NonNullable<Pulse['broke']>) {
+  if (failed || !allowed()) return;
+  failed = true;
+  broke = why;
+  flush();
+}
+
 export function startPulse() {
+  let from = source(document.referrer, location.hash, location.hostname);
+  if (allowed() && readRaw('seen') === null) write('new', a.today.value);
+  addEventListener('error', (e) => { if (e.filename.startsWith(location.origin)) stopped('crash'); });
   a.session.on.count.push((what, tenth) => {
     if (!allowed()) return;
     games.push({ what, level: level(), tenth });
+    if (what === 'start' && readRaw('new') !== null) {
+      if (readRaw('new') === a.today.value) first = level();
+      write('new', null);
+    }
     timer ||= window.setTimeout(flush, 20_000);
   });
   const hello = () => {
@@ -41,7 +58,9 @@ export function startPulse() {
     const last: unknown = readRaw('seen');
     if (last === a.today.value) return;
     write('seen', a.today.value);
-    visit = { back: typeof last === 'string', touch: a.coarse.value };
+    visit = { back: typeof last === 'string', touch: a.coarse.value, from };
+    // A page left open until tomorrow was not sent here again.
+    from = 'direct';
     timer ||= window.setTimeout(flush, 5000);
   };
   setTimeout(hello, 3000);

@@ -30,7 +30,8 @@ come back. A room closes after 20 idle minutes.
 **Progress** stays in the player's browser. There are no accounts, and no database beside the Durable Objects above.
 
 **Anonymous counts** are counters, not events: "Tuesday, medium block, touch: 14 started, 6 won". No identifier, no
-address, no cookie. Off with one switch, and off by itself when the browser asks not to be tracked.
+address, no cookie. The browser sorts where a visit came from into a short list (`src/online/source.ts`) and sends only
+that word. Off with one switch, and off by itself when the browser asks not to be tracked.
 
 ## Running it
 

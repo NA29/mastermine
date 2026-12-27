@@ -8,6 +8,7 @@ import { encode } from '../core/challenge';
 import { readRaw, write } from '../app/store';
 import { t, type Key } from '../words';
 import * as day from '../online/daily';
+import { stopped } from '../online/pulse';
 import * as race from '../online/race';
 import { sound } from '../audio/sound';
 import { Face, Icon, Led, Wordmark, type Mood } from './icons';
@@ -26,6 +27,7 @@ class Net extends Component<{ children: ComponentChildren }, { down: boolean }> 
   override state = { down: false };
   override componentDidCatch(e: unknown) {
     console.error(e);
+    stopped('crash');
     let again = true;
     try { again = !!sessionStorage.getItem('mastermine.net'); sessionStorage.setItem('mastermine.net', '1'); } catch { /* no storage, so nothing saved to blame */ }
     if (again) return this.setState({ down: true });

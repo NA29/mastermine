@@ -13,6 +13,7 @@ import { BOARD_VERSION } from '../../src/core/version';
 import { WORDS, t, type Key } from '../../src/words';
 import { CUBES, THEMES } from '../../src/render/themes';
 import { publicName } from '../../server/names';
+import { source } from '../../src/online/source';
 
 const lay = (spec: BoardSpec, start: number) => generate(topology(spec.shape, spec.dims), spec, start).mines;
 
@@ -186,4 +187,17 @@ describe('words', () => {
   it('pick one or many', () => {
     expect([0, 1, 2].map((n) => t('minesLeft', { n }))).toEqual(['0 mines left', '1 mine left', '2 mines left']);
   });
+});
+
+describe('where a visit came from', () => {
+  it.each([
+    ['', '', 'direct'], ['https://game.example/admin', '', 'direct'], ['not an address', '', 'direct'],
+    ['https://www.google.co.uk/', '', 'google'], ['android-app://com.google.android.googlequicksearchbox/', '', 'google'],
+    ['https://mail.google.com/', '', 'other'], ['android-app://com.google.android.gm/', '', 'other'],
+    ['https://duckduckgo.com/', '', 'search'], ['https://www.bing.com/', '', 'search'],
+    ['https://old.reddit.com/r/Minesweeper/', '', 'reddit'], ['android-app://com.reddit.frontpage/', '', 'reddit'],
+    ['https://news.ycombinator.com/item?id=1', '', 'hackernews'], ['https://somebody.itch.io/', '', 'itch'],
+    ['https://github.com/', '', 'github'], ['https://t.co/abc', '', 'social'], ['https://reddit.example.com/', '', 'reddit'],
+    ['https://notgoogle.example/', '', 'other'], ['https://www.reddit.com/', '#race=ABC234', 'friend'], ['', '#beat=1~2', 'friend'],
+  ])('%s %s is %s', (referrer, hash, is) => { expect(source(referrer, hash, 'game.example')).toBe(is); });
 });

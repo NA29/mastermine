@@ -288,6 +288,8 @@ test('counts say what was played, never by whom, and stop when told to', async (
   await hide(true);
   await expect.poll(() => sent.flatMap((s) => s.games.map((g: any) => g.what))).toEqual(['start', 'left', 'back', 'won']);
   expect(JSON.stringify(sent)).not.toMatch(/[0-9a-f]{16}/);
+  // Somebody new, and what they began with. Once.
+  expect(sent.map((s) => s.first).filter(Boolean)).toEqual(['medium']);
   await hide(false);
   await page.evaluate(() => window.mastermine.app.set('share', false));
   const n = sent.length;
@@ -299,11 +301,14 @@ test('counts say what was played, never by whom, and stop when told to', async (
   // The owner's page, and the numbers behind it.
   const total = async (what: string) => {
     const r = await request.post('/api/admin/stats', { headers: { origin: API, 'x-admin-key': 'test-key-for-tests' }, data: { days: 1 } });
-    return ((await r.json()).rows as { what: string; level: string; n: number }[]).filter((x) => x.what === what && x.level === 'mission').reduce((n, x) => n + x.n, 0);
+    return ((await r.json()).rows as { what: string; level: string; detail: string; n: number }[]).filter((x) => `${x.what} ${x.level} ${x.detail}`.startsWith(what)).reduce((n, x) => n + x.n, 0);
   };
-  const before = await total('won'), one = { games: [{ what: 'won', level: 'mission', tenth: 0 }, { what: 'won', level: 'mission', tenth: 0 }] };
+  const kinds = ['won mission', 'from - reddit', 'first tutorial', 'broke - graphics', 'from - http'], before = await Promise.all(kinds.map(total));
+  const one = { visit: { back: false, touch: false, from: 'reddit' }, first: 'tutorial', broke: 'graphics', games: [{ what: 'won', level: 'mission', tenth: 0 }, { what: 'won', level: 'mission', tenth: 0 }] };
   for (let k = 0; k < 2; k++) expect((await request.post('/api/pulse', { headers: { origin: API }, data: one })).ok()).toBe(true);
-  expect(await total('won')).toBe(before + 4);
+  // A word that is not on the list is dropped.
+  await request.post('/api/pulse', { headers: { origin: API }, data: { games: [], visit: { back: true, touch: true, from: 'https://example.com/me' }, first: 'me', broke: 'me' } });
+  expect((await Promise.all(kinds.map(total))).map((n, k) => n - before[k]!)).toEqual([4, 2, 2, 2, 0]);
   const bad = await request.post('/api/admin/stats', { headers: { origin: API, 'x-admin-key': 'guess' }, data: {} });
   expect(bad.status()).toBe(401);
   await page.goto('/admin');
@@ -311,6 +316,17 @@ test('counts say what was played, never by whom, and stop when told to', async (
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page.getByRole('heading', { name: 'Where players leave' })).toBeVisible();
   await expect(page.locator('table')).toContainText('medium');
+  await expect(page.locator('section', { hasText: 'Where visits come from' })).toContainText('Reddit');
+});
+
+test('a device without 3D graphics is counted and told', async ({ page }) => {
+  const sent: any[] = [];
+  await page.route('**/api/pulse', (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: {} }); });
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await page.goto('/', { referer: 'https://news.ycombinator.com/' });
+  await expect(page.locator('.notice')).toBeVisible();
+  await expect.poll(() => sent.map((s) => s.broke).filter(Boolean)).toEqual(['graphics']);
+  await expect.poll(() => sent.map((s) => s.visit).filter(Boolean), { timeout: 10_000 }).toEqual([{ back: false, touch: false, from: 'hackernews' }]);
 });
 
 test('do not track means not counted', async ({ browser }) => {

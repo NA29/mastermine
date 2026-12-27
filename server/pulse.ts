@@ -1,4 +1,4 @@
-import { COUNTED, COUNT_LEVELS } from '../src/online/wire';
+import { BREAKS, COUNTED, COUNT_LEVELS, SOURCES } from '../src/online/wire';
 import { Refuse, body, json, type Env } from './http';
 import { tally } from './tally';
 
@@ -18,7 +18,10 @@ export async function pulse(req: Request, env: Env): Promise<Response> {
     if (!v || typeof v !== 'object') throw new Refuse(400, 'shape');
     bump('visit', '-', v.back ? 'back' : 'new');
     bump('device', '-', v.touch ? 'touch' : 'desk');
+    if (has(SOURCES, v.from)) bump('from', '-', v.from);
   }
+  if (has(COUNT_LEVELS, b.first)) bump('first', b.first, '-');
+  if (has(BREAKS, b.broke)) bump('broke', '-', b.broke);
   const day = new Date().toISOString().slice(0, 10);
   if (add.size) await tally(env).add([...add].map(([k, n]) => {
     const [what, level, detail] = k.split(' ') as [string, string, string];

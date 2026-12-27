@@ -10,7 +10,7 @@ import { App } from './ui/App';
 import { decode } from './core/challenge';
 import { t } from './words';
 import { outcome, startDaily } from './online/daily';
-import { startPulse } from './online/pulse';
+import { startPulse, stopped } from './online/pulse';
 import * as race from './online/race';
 
 const FONT = '"Archivo Variable", "Helvetica Neue", Arial, sans-serif';
@@ -19,6 +19,8 @@ const ring = document.getElementById('hold')!;
 const ui = document.getElementById('ui')!;
 
 function unsupported() {
+  startPulse();
+  stopped('graphics');
   document.body.classList.add('unsupported');
   ui.innerHTML = `<main class="notice"><h1 class="wordmark">mastermine</h1><p>${t('unsupported')}</p></main>`;
 }
@@ -109,4 +111,4 @@ async function boot() {
   if (new URLSearchParams(location.search).has('test')) Object.assign(window, { mastermine: { stage, app, session: app.session, race } });
   if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
-void boot();
+boot().catch((e: unknown) => { stopped('crash'); throw e; });
