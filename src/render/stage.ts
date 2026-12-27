@@ -103,8 +103,6 @@ export class Stage {
   private pending: Pending[] = [];
   private blast: Blast | null = null;
   private pulses: { c: Vector3; age: number; speed: number }[] = [];
-  private pitch = 1;
-  private pitchGoal = 1;
   private hovered = -1;
   private focused = -1;
   private asked = -1;
@@ -148,7 +146,7 @@ export class Stage {
 
     this.u = {
       uOcc: { value: null }, uOccSize: { value: new Vector3(1, 1, 1) }, uCenter: { value: new Vector3() },
-      uLight: { value: new Vector3(0, 1, 0) }, uPitch: { value: 1 }, uAoPower: { value: 1 }, uTime: { value: 0 }, uVeil: { value: new Vector4(0, 0, 0, 1) },
+      uLight: { value: new Vector3(0, 1, 0) }, uAoPower: { value: 1 }, uTime: { value: 0 }, uVeil: { value: new Vector4(0, 0, 0, 1) },
       uFogColor: { value: new Color() }, uFog: { value: 0.4 }, uFogRange: { value: new Vector2(10, 20) },
       uCube: { value: this.cubeColor }, uShade: { value: new Color() }, uSun: { value: new Color() }, uRim: { value: new Color() },
       uFlag: { value: this.flagColor }, uFlagInk: { value: new Color() }, uGlow: { value: new Color() },
@@ -276,7 +274,6 @@ export class Stage {
     this.bookmark = null;
     this.ended = null;
     this.win = this.flash = 0;
-    this.pitch = this.pitchGoal = 1;
     this.rig.drift = 0;
     this.rig.frame(this.v.set(dims[0], dims[1], dims[2]), fresh);
     this.rig.home();
@@ -363,22 +360,20 @@ export class Stage {
     this.retarget();
   }
   /**
-   * light: pointing at a number shows what it touches, and the other way round. solid: numbers can be clicked;
-   * otherwise a click goes to the cube behind them. tidy: finished numbers go away.
+   * With aids, pointing at a number shows what it touches and the other way round, numbers can be clicked, and finished
+   * ones go away. Without, a number is only a number, and a click goes to the cube behind it.
    */
-  setAids(light: boolean, solid: boolean, tidy: boolean) {
-    Object.assign(this, { light, solid, tidy });
+  setAids(on: boolean) {
+    this.aids = on;
     if (this.game) this.retarget();
   }
-  private light = false;
-  private solid = false;
-  private tidy = true;
+  private aids = false;
   get focus() { return this.focused; }
   setFocus(i: number) {
     if (this.focused === i) return;
     if (i >= 0) {
       if (this.focused < 0) this.bookmark = this.rig.bookmark();
-      this.rig.lookAt(this.place(this.slot[i]!, this.v, this.pitchGoal), 2.5 * this.pitchGoal);
+      this.rig.lookAt(this.place(this.slot[i]!, this.v), 2.5);
     } else if (this.bookmark) {
       this.rig.restore(this.bookmark);
       this.bookmark = null;
@@ -436,7 +431,7 @@ export class Stage {
     for (const w of watch) {
       // Look from the middle of the number and from its corners, so nothing half covers it either.
       const p = coords(w, this.game.topo.dims);
-      const x = e[12]! / this.pitch + mid.x - p[0], y = e[13]! / this.pitch + mid.y - p[1], z = e[14]! / this.pitch + mid.z - p[2], l = Math.hypot(x, y, z);
+      const x = e[12]! + mid.x - p[0], y = e[13]! + mid.y - p[1], z = e[14]! + mid.z - p[2], l = Math.hypot(x, y, z);
       for (const [a, b] of [[0, 0], [-0.24, -0.28], [0.24, -0.28], [-0.24, 0.28], [0.24, 0.28]] as const)
         for (const c of this.ray(w, [x / l, y / l, z / l], false, [e[0]! * a + e[4]! * b, e[1]! * a + e[5]! * b, e[2]! * a + e[6]! * b])) if (!this.hintCells.has(c)) out.add(c);
     }
@@ -456,12 +451,6 @@ export class Stage {
     }
     return hit;
   }
-  setSpread(s: number) {
-    this.pitchGoal = 1 + s;
-    const d = this.game!.topo.dims;
-    this.rig.frame(this.v.set(d[0], d[1], d[2]).multiplyScalar(1 + s * 0.8));
-    this.wake();
-  }
   /** Popped back a moment ago, perhaps under a click that was meant for what was behind it. */
   justBack(cell: number) { return performance.now() - this.cameBack[this.slot[cell]!]! < 350; }
 
@@ -475,7 +464,7 @@ export class Stage {
   }
 
   private spent(cell: number) {
-    if (!this.tidy) return false;
+    if (!this.aids) return false;
     const g = this.game!;
     let flags = 0;
     for (const n of g.topo.neighbors[cell]!) {
@@ -501,9 +490,9 @@ export class Stage {
     const { neighbors } = g.topo;
     const lit = new Set<number>();
     const touching = new Set<number>();
-    const lens = !this.light ? -1 : this.focused >= 0 ? this.focused : this.asked >= 0 ? this.asked : this.hovered >= 0 && g.state[this.hovered] === OPEN ? this.hovered : -1;
+    const lens = !this.aids ? -1 : this.focused >= 0 ? this.focused : this.asked >= 0 ? this.asked : this.hovered >= 0 && g.state[this.hovered] === OPEN ? this.hovered : -1;
     if (lens >= 0) for (const n of neighbors[lens]!) if (g.state[n] !== OPEN) lit.add(n);
-    if (this.light && this.hovered >= 0 && g.state[this.hovered] !== OPEN) for (const n of neighbors[this.hovered]!) touching.add(n);
+    if (this.aids && this.hovered >= 0 && g.state[this.hovered] !== OPEN) for (const n of neighbors[this.hovered]!) touching.add(n);
     const focusNear = this.focused >= 0 ? new Set(neighbors[this.focused]!) : null;
     const compare = new Set<number>();
     if (focusNear) for (const c of focusNear) if (g.state[c] !== OPEN) for (const n of neighbors[c]!) compare.add(n);
@@ -556,7 +545,7 @@ export class Stage {
   // ---------------------------------------------------------------- events
 
   /** Play what a move did, after a while if need be. Safe to call again before the last one has finished. */
-  play(move: Move, origin: number, later = 0) {
+  play(move: Move, origin: number) {
     const last = move.reduce((m, e) => (e.t === 'open' ? Math.max(m, e.wave) : m), 0);
     const gap = this.reducedMotion ? 0 : Math.min(0.04, 0.36 / Math.max(1, last));
     let opened = 0;
@@ -565,7 +554,7 @@ export class Stage {
       const wave = e.t === 'open' ? e.wave : 0;
       if (e.t === 'open') opened++;
       const jitter = wave ? this.seed[this.slot[e.t === 'won' ? 0 : e.i]!]! * gap * 0.9 : 0;
-      const at = this.time + (this.reducedMotion ? 0 : later) + (e.t === 'won' ? last * gap + 0.35 : wave * gap + jitter);
+      const at = this.time + (e.t === 'won' ? last * gap + 0.35 : wave * gap + jitter);
       if (e.t !== 'won' && at <= this.time) this.apply(e, origin);
       else this.pending.push({ at, run: () => this.apply(e, origin) });
     }
@@ -723,7 +712,6 @@ export class Stage {
     this.setHint([], [], 'plain');
     this.focused = -1;
     this.bookmark = null;
-    this.setSpread(0);
     this.rig.home(1.05);
     if (!this.reducedMotion) this.rig.drift = 0.16;
     const from = this.place(this.slot[origin]!, new Vector3()).clone();
@@ -771,8 +759,8 @@ export class Stage {
 
   // ---------------------------------------------------------------- space
 
-  private place(k: number, out: Vector3, pitch = this.pitch) {
-    return out.set(this.grid[k * 3]! * pitch, this.grid[k * 3 + 1]! * pitch, this.grid[k * 3 + 2]! * pitch);
+  private place(k: number, out: Vector3) {
+    return out.set(this.grid[k * 3]!, this.grid[k * 3 + 1]!, this.grid[k * 3 + 2]!);
   }
 
   /** A cube that is pointed at but hardly shows is marked over what covers it. Any other says enough by lighting up. */
@@ -796,7 +784,7 @@ export class Stage {
     for (let o = 0; o < this.n; o++) {
       const cell = this.cells[o]!;
       if (o === k || this.game!.state[cell] === OPEN || this.done[o] || this.scT[o]! < 0.5) continue;
-      const c = [0, 1, 2].map((a) => this.grid[o * 3 + a]! * this.pitch - eye[a]!), along = (c[0]! * to[0]! + c[1]! * to[1]! + c[2]! * to[2]!) / far;
+      const c = [0, 1, 2].map((a) => this.grid[o * 3 + a]! - eye[a]!), along = (c[0]! * to[0]! + c[1]! * to[1]! + c[2]! * to[2]!) / far;
       if (along <= 0 || along > far + CUBE || c[0]! ** 2 + c[1]! ** 2 + c[2]! ** 2 - along * along > 3 * CUBE * CUBE) continue;
       if (!this.held(o) && this.near(-(c[0]! * e[8]! + c[1]! * e[9]! + c[2]! * e[10]!)) < 0.5) continue;
       inWay.push(c);
@@ -830,7 +818,7 @@ export class Stage {
    * to the cube behind it. blunt: for fingers, which are wider than any crack, cubes count as closed up.
    */
   pick(nx: number, ny: number, blunt = false): number {
-    const wide = Math.min(this.pitch * 0.5, CUBE * 0.5 + 0.09);
+    const wide = Math.min(0.5, CUBE * 0.5 + 0.09);
     let i = blunt ? -1 : this.hit(nx, ny, CUBE / 2);
     if (i < 0) i = this.hit(nx, ny, wide);
     // A flag that is done with is only meant when there is nothing else.
@@ -851,8 +839,8 @@ export class Stage {
       const cell = this.cells[k]!;
       const open = this.game.state[cell] === OPEN;
       if (!all && this.done[k] && cell !== this.fresh) continue;
-      if (open && (!this.solid || (!this.value[k] && !this.game.values[cell]))) continue;
-      const px = this.grid[k * 3]! * this.pitch - o.x, py = this.grid[k * 3 + 1]! * this.pitch - o.y, pz = this.grid[k * 3 + 2]! * this.pitch - o.z;
+      if (open && (!this.aids || (!this.value[k] && !this.game.values[cell]))) continue;
+      const px = this.grid[k * 3]! - o.x, py = this.grid[k * 3 + 1]! - o.y, pz = this.grid[k * 3 + 2]! - o.z;
       const along = px * d.x + py * d.y + pz * d.z;
       if (along <= 0 || along - 1 - LIFT > near) continue;
       let t = along;
@@ -866,6 +854,8 @@ export class Stage {
         if (Math.abs(hx * e[0]! + hy * e[1]! + hz * e[2]!) > wide || Math.abs(hx * e[4]! + hy * e[5]! + hz * e[6]!) > Math.max(plate, DIGIT_H * size * 0.5 + room)) continue;
         // Cut corners let ink show past a cube's edge. In a close call the number wins: clicking one by mistake costs nothing.
         t -= 0.2 + LIFT * Math.max(0, this.em[k]! * 2 - 1);
+        // So close that it is no longer drawn.
+        if (t < cam.near) continue;
         if (t < ink && this.reachable(cell)) { ink = t; number = cell; }
       } else {
         if (px * px + py * py + pz * pz - along * along > 0.75) continue;
@@ -972,10 +962,6 @@ export class Stage {
       this.blast.step(dt);
       if (this.blast.done) { this.blast = null; this.wake(); }
     }
-    const before = this.pitch;
-    this.pitch += (this.pitchGoal - this.pitch) * (1 - Math.exp(-11 * dt));
-    if (Math.abs(this.pitchGoal - this.pitch) < 5e-4) this.pitch = this.pitchGoal;
-    if (this.pitch !== before) this.wake();
     this.win += ((this.ended === 'won' ? 1 : 0) - this.win) * (1 - Math.exp(-1.4 * dt));
     this.flash *= Math.exp(-9 * dt);
     for (const p of this.pulses) p.age += dt;
@@ -1138,7 +1124,7 @@ export class Stage {
     let nc = 0, nn = 0, nm = 0;
     for (let k = 0; k < this.n; k++) {
       const G = k * 3;
-      let x = this.grid[G]! * this.pitch + this.off[G]!, y = this.grid[G + 1]! * this.pitch + this.off[G + 1]!, z = this.grid[G + 2]! * this.pitch + this.off[G + 2]!;
+      let x = this.grid[G]! + this.off[G]!, y = this.grid[G + 1]! + this.off[G + 1]!, z = this.grid[G + 2]! + this.off[G + 2]!;
       let qx = 0, qy = 0, qz = 0, qw = 1;
       const j = map ? map[k]! : -1;
       if (b && j >= 0) {
@@ -1211,8 +1197,6 @@ export class Stage {
   private draw(dt: number) {
     const cam = this.rig.camera, u = this.u;
     u.uTime!.value = this.time;
-    u.uPitch!.value = this.pitch;
-    u.uAoPower!.value = 1 / (1 + (this.pitch - 1) * 1.6);
     u.uWin!.value = this.win;
     u.uFlash!.value = this.flash * 0.6;
     // Sun from above, always a little behind the viewer's left shoulder so no side is ever lost in the dark.
@@ -1220,7 +1204,7 @@ export class Stage {
     (u.uLight!.value as Vector3).set(-e[0]! * 0.5 + e[8]! * 0.62, 0.95 + e[9]! * 0.3, -e[2]! * 0.5 + e[10]! * 0.62).normalize();
     const f = STEEP / this.rig.closest;
     (u.uVeil!.value as Vector4).set(-e[8]! * f, -e[9]! * f, -e[10]! * f, (e[8]! * e[12]! + e[9]! * e[13]! + e[10]! * e[14]!) * f - VEIL * STEEP);
-    const d = this.rig.distance, r = Math.hypot(...this.game!.topo.dims) * 0.5 * this.pitch;
+    const d = this.rig.distance, r = Math.hypot(...this.game!.topo.dims) * 0.5;
     (u.uFogRange!.value as Vector2).set(d - r * 0.45, d + r * 1.15);
     (u.uInvProj!.value as Matrix4).copy(cam.projectionMatrixInverse);
     (u.uCamWorld!.value as Matrix4).copy(cam.matrixWorld);

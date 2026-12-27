@@ -4,14 +4,13 @@ const LATTICE = /* glsl */ `
   uniform vec3 uOccSize;
   uniform vec3 uCenter;
   uniform vec3 uLight;
-  uniform float uPitch;
   uniform float uAoPower;
   uniform float uTime;
   uniform vec4 uVeil; // plane in front of which cubes dissolve, and their shade with them
 
   // World position to cell units; the texture has a one-cell empty border.
-  vec3 toLattice(vec3 p) { return p / uPitch + uCenter; }
-  float occ(vec3 q) { return texture(uOcc, (q + 1.5) / uOccSize).r * smoothstep(0.0, 1.0, dot(uVeil.xyz, (q - uCenter) * uPitch) + uVeil.w); }
+  vec3 toLattice(vec3 p) { return p + uCenter; }
+  float occ(vec3 q) { return texture(uOcc, (q + 1.5) / uOccSize).r * smoothstep(0.0, 1.0, dot(uVeil.xyz, q - uCenter) + uVeil.w); }
 
   float ambientOcclusion(vec3 q, vec3 n) {
     float a = occ(q + n * 0.62) * 0.55 + occ(q + n * 1.25) * 0.3 + occ(q + n * 2.3) * 0.22;

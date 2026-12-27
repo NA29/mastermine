@@ -78,14 +78,12 @@ export const penalty = signal(0);
 export const strict = computed(() => { const r = run.value; return r.kind === 'daily' || r.kind === 'challenge' || r.kind === 'race' || (r.kind === 'free' && r.key.endsWith(' strict')); });
 /** No hints and nothing taken back either. In a daily or a challenge those are allowed, at the price of the ranking. */
 export const bare = computed(() => run.value.kind === 'race' || (run.value.kind === 'free' && strict.value));
-/** What numbers do for the player in this game. The lesson lights them up whatever the settings say. */
-export const aids = computed(() => {
-  const { highlight, around, tidy } = settings.value;
-  if (strict.value) return { light: false, around: 'off', tidy: false } as const;
-  return run.value.kind === 'tutorial' ? { light: true, around: 'off', tidy: true } as const : { light: highlight, around, tidy };
-});
-/** Numbers have helped in this game, so it sets no records. */
-export const helped = signal(false);
+/**
+ * What numbers do for the player. All of it or none, so there is nothing to set up: light up what they touch, open the
+ * rest around them on a click once their mines are flagged, and go away when they have nothing left to say.
+ * The lesson explains the second by hand.
+ */
+export const aids = computed(() => ({ numbers: !strict.value, chord: !strict.value && run.value.kind !== 'tutorial' }));
 export const toast = signal<{ text: string; id: number } | null>(null);
 /** The unfinished board the current one replaced, for as long as it can still be brought back. */
 export const shelf = signal<SavedRun | null>(null);
@@ -93,7 +91,6 @@ export const shelf = signal<SavedRun | null>(null);
 export const blind = signal(false);
 /** Counts boards, so whatever was going on with the last one can be dropped. */
 export const board = signal(0);
-export const spread = signal(0);
 /** A cube is being held down: the face holds its breath. */
 export const tense = signal(false);
 export const focusing = signal(false);
@@ -111,6 +108,8 @@ export const dailyWaiting = () => { const r = savedDaily.value?.run; return r?.k
 export const hintsUsed = signal(0);
 /** How the player last pointed at something, so instructions use the right words. */
 export const pointer = signal<'mouse' | 'trackpad' | 'touch'>(coarse.value ? 'touch' : /Mac/.test(navigator.userAgent) ? 'trackpad' : 'mouse');
+/** The tools at the bottom. With a mouse and no hints there is nothing to put there. */
+export const dock = computed(() => screen.value === 'play' && (pointer.value === 'touch' || !bare.value));
 
 let toastId = 0;
 export function say(text: string) {
@@ -178,12 +177,9 @@ class Session {
     effect(() => { stage.setReducedMotion(calm.value); });
     effect(() => stage.setPlainNumbers(settings.value.plainNumbers));
     effect(() => {
-      const { light, around, tidy } = aids.value;
-      if (!light) this.unfocus();
-      stage.setAids(light, light || around !== 'off', tidy);
+      if (!aids.value.numbers) this.unfocus();
+      stage.setAids(aids.value.numbers);
     });
-    // Switched on at any point of a game, however briefly.
-    effect(() => { void aids.value; if (this.game) this.noteHelp(); });
     effect(() => { sound.setVolume(settings.value.volume); });
     document.addEventListener('visibilitychange', () => {
       sound.suspend(document.hidden);
@@ -255,13 +251,11 @@ class Session {
     run.value = kind;
     spec.value = game.spec;
     seconds.value = secs;
-    helped.value = from?.helped ?? false;
     hintsUsed.value = from?.hints ?? 0;
     hint.value = null;
     result.value = null;
     lesson.value = null;
     revealed.value = false;
-    spread.value = 0;
     focusing.value = false;
     tool.value = 'open';
     this.stage.setGame(game);
@@ -290,7 +284,7 @@ class Session {
   }
 
   free(level: LevelId | 'custom', shape: ShapeId, mode: 'classic' | 'sweep', custom?: { dims: [number, number, number]; mines: number }) {
-    const seed = freshSeed(), noGuess = settings.value.noGuess;
+    const seed = freshSeed(), noGuess = true;
     const s: BoardSpec = level === 'custom'
       ? { shape, mode, seed, noGuess, dims: custom!.dims, mines: custom!.mines }
       : levelSpec(level, shape, mode, seed, noGuess);
@@ -350,7 +344,7 @@ class Session {
     else if (r.kind === 'mission') this.mission(r.id);
     else if (r.kind === 'race') say(t('raceBusy'));
     else if (r.kind === 'challenge') this.begin(this.origin?.spec ?? this.game.spec, r, r.start);
-    else this.begin({ ...this.game.spec, seed: freshSeed(), noGuess: settings.value.noGuess }, r);
+    else this.begin({ ...this.game.spec, seed: freshSeed() }, r);
   }
 
   /** Bring back the board that was replaced, and save it at once. */
@@ -419,7 +413,7 @@ class Session {
   }
   private count(what: 'start' | 'won' | 'lost' | 'left' | 'back', tenth = 0) { for (const f of this.on.count) f(what, Math.min(9, tenth)); }
   private snapshot(): SavedRun {
-    return { run: run.value, game: this.game.save(), seconds: seconds.value, hints: hintsUsed.value, rewinds: this.rewinds, logged: this.logged, ...(helped.value && { helped: true }),
+    return { run: run.value, game: this.game.save(), seconds: seconds.value, hints: hintsUsed.value, rewinds: this.rewinds, logged: this.logged,
       ...(this.steps && this.origin && { steps: this.steps, began: this.began, origin: this.origin, fewest: this.fewest, pace: this.pace }), ...(this.left !== undefined && { left: this.left }) };
   }
   /** passive: nothing was played, so do not write over what another tab has saved since. */
@@ -448,11 +442,11 @@ class Session {
     if (i < 0) { this.ask(-1); this.unfocus(); this.clearHint(); return; }
     const s = this.game.state[i]!;
     if (s === OPEN) {
-      const { light, around } = aids.value;
-      if (around !== 'off' && this.game.canChord(i)) return this.commit('chord', i);
-      if (!light) return;
+      const { numbers, chord } = aids.value;
+      if (chord && this.game.canChord(i)) return this.commit('chord', i);
+      if (!numbers) return;
       // Clicks meant for a cube land on numbers all the time. That must not move the view.
-      return this.stage.focus >= 0 || settings.value.zoomNumbers ? this.isolate(i) : this.ask(i);
+      return this.stage.focus >= 0 ? this.isolate(i) : this.ask(i);
     }
     if (this.stage.justBack(i)) return;
     if (viaTool && tool.value === 'mark') return this.secondary(i);
@@ -468,9 +462,9 @@ class Session {
     if (!this.canAct || i < 0 || this.offScript(i)) return;
     const g = this.game;
     if (g.state[i] === OPEN) {
-      const { light, around } = aids.value;
-      if (around !== 'off' && g.canMarkAll(i)) return this.commit('markAll', i);
-      if (light) return this.stage.focus >= 0 || pointer.value === 'touch' ? this.isolate(i) : this.ask(i);
+      const { numbers, chord } = aids.value;
+      if (chord && g.canMarkAll(i)) return this.commit('markAll', i);
+      if (numbers) return this.stage.focus >= 0 || pointer.value === 'touch' ? this.isolate(i) : this.ask(i);
       return;
     }
     if (this.stage.justBack(i)) return;
@@ -530,18 +524,12 @@ class Session {
   private get moves() { return this.steps?.filter(([, a]) => a < ACTS.indexOf('rewind')).length ?? 0; }
 
   private commit(act: Act, i: number) {
-    let move = apply(this.game, act, i);
+    const move = apply(this.game, act, i);
     if (!move.length) return;
     this.record(act, i);
     this.ask(-1);
     this.clearHint();
     this.stage.play(move, i);
-    if (aids.value.around === 'flag')
-      for (const d of this.game.domino(move.flatMap((e) => (e.t === 'flag' && e.on ? [e.i] : [])))) {
-        this.record('chord', d.i);
-        this.stage.play(d.move, d.i, d.far * 0.09);
-        move = d.move;
-      }
     this.sync();
     this.keepPace();
     if (this.stage.focus >= 0) {
@@ -561,7 +549,7 @@ class Session {
     const at = Math.min(20, Math.floor(progress.value * 20 + 1e-6));
     if (at <= this.pace.length) return;
     while (this.pace.length < at) this.pace.push(Math.round(seconds.value * 10) / 10);
-    if (this.bestPace && at < 20 && !hintsUsed.value && !this.rewinds && !helped.value) gap.value = seconds.value - this.bestPace[at - 1]!;
+    if (this.bestPace && at < 20 && !hintsUsed.value && !this.rewinds) gap.value = seconds.value - this.bestPace[at - 1]!;
   }
 
   /** A mine in a race costs ten seconds. Then the move is taken back and play goes on. */
@@ -589,7 +577,7 @@ class Session {
   }
   /** Show one number and only what it touches. */
   isolate(i: number) {
-    if (!this.canAct || !aids.value.light || i < 0 || this.game.state[i] !== OPEN || !this.game.values[i] || this.offScript(i)) return;
+    if (!this.canAct || !aids.value.numbers || i < 0 || this.game.state[i] !== OPEN || !this.game.values[i] || this.offScript(i)) return;
     this.ask(-1);
     if (this.stage.focus === i) return this.unfocus();
     this.stage.setFocus(i);
@@ -606,14 +594,8 @@ class Session {
     return true;
   }
 
-  private noteHelp() {
-    if (this.game.status !== 'playing' || run.peek().kind === 'tutorial' || !(aids.peek().light || aids.peek().around !== 'off')) return;
-    helped.value = true;
-    gap.value = null;
-  }
   private sync() {
     const g = this.game;
-    this.noteHelp();
     minesLeft.value = g.status === 'won' ? 0 : g.minesLeft;
     progress.value = g.progress;
     status.value = g.status;
@@ -665,7 +647,7 @@ class Session {
     const n = g.hiddenAround(i).length, v = g.values[i]!;
     const what = g.over ? t(g.status === 'won' ? 'allClear' : 'hitMine')
       : s === FLAGGED ? t('spFlagged') : s !== OPEN ? t('spClosed') : !v ? t('spEmpty')
-      : (n ? t('spTouches', { v, n }) : t('spDone', { v })) + (aids.value.around !== 'off' && g.canChord(i) ? t('spReady') : '');
+      : (n ? t('spTouches', { v, n }) : t('spDone', { v })) + (aids.value.chord && g.canChord(i) ? t('spReady') : '');
     spoken.value = `${what}. ${at}.`;
   }
 
@@ -677,11 +659,6 @@ class Session {
     this.stage.showMines();
   }
 
-  setSpread(s: number) {
-    spread.value = Math.max(0, Math.min(1.2, s));
-    this.stage.setSpread(spread.value);
-  }
-
   private loud = 0.8;
   mute() {
     const v = settings.value.volume;
@@ -691,7 +668,7 @@ class Session {
   }
 
   buzz(p: number | number[]) {
-    if (settings.value.haptics && 'vibrate' in navigator) try { navigator.vibrate(p); } catch { /* not allowed */ }
+    if ('vibrate' in navigator) try { navigator.vibrate(p); } catch { /* not allowed */ }
   }
 
   // ---------------------------------------------------------------- tutorial
@@ -723,12 +700,11 @@ class Session {
 
   private finish(won: boolean, cause: Result['cause']) {
     const r = run.value, time = seconds.value;
-    const assisted = hintsUsed.value > 0 || this.rewinds > 0 || helped.value;
+    const assisted = hintsUsed.value > 0 || this.rewinds > 0;
     lesson.value = null;
     focusing.value = false;
-    spread.value = 0;
     this.stage.hover(-1);
-    if (!won) { this.stage.setFocus(-1); this.stage.setSpread(0); }
+    if (!won) this.stage.setFocus(-1);
 
     // From storage, not memory: another tab may have added to it.
     const l = readLog(), before = log.value;

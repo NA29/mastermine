@@ -70,6 +70,7 @@ async function boot() {
   });
   effect(() => { document.documentElement.dataset.calm = String(app.calm.value); });
   effect(() => { document.documentElement.dataset.screen = app.screen.value;
+    document.documentElement.dataset.dock = String(app.dock.value);
     document.documentElement.dataset.lesson = String(!!app.lesson.value);
     measure();
     setTimeout(measure, 900); // once the menu has slid into place

@@ -89,8 +89,7 @@ test('the whole game can be played from the keyboard', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('with number help on: light up on click, isolate on Z, chord when satisfied, mark when forced', async ({ page }) => {
-  await page.evaluate(() => { const { set } = window.determine.app; set('highlight', true); set('around', 'click'); });
+test('easy mode: light up on click, isolate on Z, chord when satisfied, mark when forced', async ({ page }) => {
   await page.mouse.click(720, 450);
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await settle(page);
@@ -113,18 +112,6 @@ test('with number help on: light up on click, isolate on Z, chord when satisfied
     const p = await find(page, forced[0]);
     if (p) { await page.mouse.click(p.x, p.y, { button: 'right' }); expect(await app<number>(page, 'minesLeft')).toBeLessThan(10); }
   }
-});
-
-test('spread shows cubes that were hidden, and folds back', async ({ page }) => {
-  const seen = () => page.evaluate(() => { const s = window.determine.stage; return s.cells.filter((c: number) => { const p = s.project(c); return s.pick((p.x / innerWidth) * 2 - 1, 1 - (p.y / innerHeight) * 2) === c; }).length; });
-  const before = await seen();
-  await page.getByRole('button', { name: 'Spread' }).click();
-  await settle(page);
-  expect(await seen()).toBeGreaterThan(before * 1.2);
-  await page.keyboard.press('x');
-  expect(await app(page, 'spread')).toBe(0);
-  await settle(page);
-  expect(await seen()).toBe(before);
 });
 
 test('opening is answered within a frame or two', async ({ page }) => {

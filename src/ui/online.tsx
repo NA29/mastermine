@@ -11,7 +11,7 @@ import * as race from '../online/race';
 import { exact, send } from './App';
 import { Face, Icon, Led } from './icons';
 import { blockName } from './names';
-import { Choice, Rich, Shapes } from './panels';
+import { Choice, Counts, Rich, Shapes } from './panels';
 import { Thumb } from './Thumb';
 
 const { session } = a;
@@ -173,6 +173,7 @@ export function Finish({ seconds }: { seconds: number }) {
 export const Privacy = () => (
   <div class="privacy">
     {(['p1', 'p5', 'p2', 'p3', 'p4', 'p6'] as const).map((k) => <p key={k}><Rich text={t(k)} /></p>)}
+    <Counts />
     <button class="quiet" onClick={() => { a.panel.value = 'settings'; }}>{t('settings')}</button>
   </div>
 );

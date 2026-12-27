@@ -10,33 +10,15 @@ export interface Settings {
   cubes: CubeId;
   /** The name other players see. Optional. */
   nick: string;
-  /** Show how far ahead of the best win the player is. */
-  pace: boolean;
   /** Add to the anonymous counts. */
   share: boolean;
   volume: number;
-  scroll: 'auto' | 'orbit' | 'zoom';
-  invert: boolean;
-  sensitivity: number;
-  noGuess: boolean;
   plainNumbers: boolean;
   /** The next new game comes with help. Otherwise it is competitive. */
   easy: boolean;
-  /** Pointing at a number lights up what it touches. */
-  highlight: boolean;
-  /** A number with all its flags opens the rest around it: never, when clicked, or as soon as the last flag is placed. */
-  around: 'off' | 'click' | 'flag';
-  /** Numbers go once every cube around them is open or flagged. */
-  tidy: boolean;
-  /** A click on a number isolates it, instead of only lighting up what it touches. */
-  zoomNumbers: boolean;
-  haptics: boolean;
   motion: 'auto' | 'full' | 'reduced';
 }
-export const DEFAULTS: Settings = {
-  theme: 'auto', cubes: 'keys', nick: '', pace: true, share: true, volume: 0.8, scroll: 'auto', invert: false, sensitivity: 1,
-  noGuess: true, plainNumbers: false, easy: false, highlight: false, around: 'off', tidy: true, zoomNumbers: false, haptics: true, motion: 'auto',
-};
+export const DEFAULTS: Settings = { theme: 'auto', cubes: 'keys', nick: '', share: true, volume: 0.8, plainNumbers: false, easy: false, motion: 'auto' };
 
 export interface Entry {
   played: number; won: number; best: number | null; streak: number; bestStreak: number;
@@ -71,8 +53,6 @@ export type RunKind =
 
 export interface SavedRun {
   run: RunKind; game: Saved; seconds: number; hints: number; rewinds: number;
-  /** Numbers lit up or opened cubes at some point. */
-  helped?: boolean;
   /** What a lost and rewound game already added to the stats. */
   logged?: { seconds: number; cubes: number };
   /** Every move so far, and when the first cube opened. Missing from games saved by older versions. */
@@ -117,14 +97,13 @@ export function write(key: string, value: unknown) {
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
+/** Only what is still a setting: older versions had many more, and nobody could switch those back now. */
 export function readSettings(): Settings {
   const s = read('settings', DEFAULTS);
-  const within = (v: number, lo: number, hi: number, or: number) => (v >= lo && v <= hi ? v : or);
   return {
-    ...s, theme: s.theme !== 'auto' && Object.hasOwn(THEMES, s.theme) ? s.theme : 'auto',
-    cubes: CUBES.find((c) => c === s.cubes) ?? 'keys', nick: cleanName(s.nick),
-    around: s.around === 'click' || s.around === 'flag' ? s.around : 'off',
-    volume: within(s.volume, 0, 1, DEFAULTS.volume), sensitivity: within(s.sensitivity, 0.1, 5, DEFAULTS.sensitivity),
+    theme: s.theme !== 'auto' && Object.hasOwn(THEMES, s.theme) ? s.theme : 'auto', cubes: CUBES.find((c) => c === s.cubes) ?? 'keys', nick: cleanName(s.nick),
+    share: s.share, volume: s.volume >= 0 && s.volume <= 1 ? s.volume : DEFAULTS.volume, plainNumbers: s.plainNumbers, easy: s.easy,
+    motion: s.motion === 'full' || s.motion === 'reduced' ? s.motion : 'auto',
   };
 }
 /** The last block that was set up, or null if it makes no sense. */

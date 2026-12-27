@@ -12,8 +12,8 @@ export const WORDS = {
   boardName: '{level} {low}', boardDefuse: '{level} {low}, defuse', firstLesson: 'First lesson', challengeRun: 'Challenge',
 
   menu: 'Menu', newBoard: 'New board', minesLeft: '{n|# mine left|# mines left}', time: 'Time {time}', tapAction: 'Tap action',
-  open: 'Open', flag: 'Flag', defuse: 'Defuse', spread: 'Spread', spreadTip: 'Pull the cubes apart (X)', hint: 'Hint', hintTip: 'Show the next move (H)',
-  toSwitch: '{tool} (T to switch)', dismissHint: 'Dismiss hint', wholeBlock: 'Show the whole block', stepOf: '{n} of {of}',
+  open: 'Open', flag: 'Flag', defuse: 'Defuse', hint: 'Hint', hintTip: 'Show the next move (H)',
+  dismissHint: 'Dismiss hint', wholeBlock: 'Show the whole block', stepOf: '{n} of {of}',
   ahead: '{n} s ahead of your best', behind: '{n} s behind your best', level: 'level with your best',
 
   lessonDone: 'Lesson done', allClear: 'All clear', hitMine: 'You hit a mine', notMine: 'That one was not a mine',
@@ -50,10 +50,10 @@ export const WORDS = {
   l3: 'Read a number', l3touch: 'A number counts the mines touching it, corners included. Tap the highlighted one to light up the cubes it touches.', l3click: 'A number counts the mines touching it, corners included. Click the highlighted one to light up the cubes it touches.',
   l4: 'Flag the mine', l4touch: 'As many closed cubes are left as the number says, so this one has to be a mine. Press and hold it to flag it.', l4pad: 'As many closed cubes are left as the number says, so this one has to be a mine. Click it with two fingers, or point at it and press F, to flag it.', l4mouse: 'As many closed cubes are left as the number says, so this one has to be a mine. Right-click it, or point at it and press F, to flag it.',
   l5: 'Open the rest', l5touch: 'The highlighted number has its flag, so everything else around it is safe. Tap the glowing cubes to open them.', l5click: 'The highlighted number has its flag, so everything else around it is safe. Click the glowing cubes to open them.',
-  l6: 'Finish the block', l6touch: 'Open every cube that is not a mine. Spread pulls the cubes apart to show the middle, and Hint explains the next move. In other games numbers do not light up, unless you turn that on in Settings.', l6click: 'Open every cube that is not a mine. Spread pulls the cubes apart to show the middle, and Hint (H) explains the next move. In other games numbers do not light up, unless you turn that on in Settings.',
+  l6: 'Finish the block', l6touch: 'Open every cube that is not a mine. Zoom in to reach the middle. Hint explains the next move. Competitive games have no hints, and their numbers do not light up.', l6click: 'Open every cube that is not a mine. Zoom in to reach the middle. Hint (H) explains the next move. Competitive games have no hints, and their numbers do not light up.',
 
   rules: 'Rules', rulesClassic: 'Open every cube that is not a mine. Flag the ones that are.', rulesDefuse: 'Take the mines out instead of flagging them. Each one you defuse lowers the numbers around it. Defuse a safe cube and it goes off.',
-  style: 'Help', easyMode: 'Easy mode', competitive: 'Competitive', easyModeAbout: 'Hints, taking back a mine, and finished numbers that go away.', competitiveAbout: 'No hints, nothing taken back, no help with numbers, and every number stays. Best times are kept apart.', easyName: '{name}, easy mode',
+  style: 'Help', easyMode: 'Easy mode', competitive: 'Competitive', easyModeAbout: 'Hints, taking back a mine, and numbers that show what they touch, open the rest on a click and go away when finished.', competitiveAbout: 'No hints, nothing taken back, no help with numbers, and every number stays. Best times are kept apart.', easyName: '{name}, easy mode',
   size: 'Size', width: 'Width', height: 'Height', depth: 'Depth', mines: 'Mines', shape: 'Shape', tiny: 'Too small to solve. Make it bigger.', cubesMines: '*{c}* cubes, {m|*1* mine|*#* mines}', bestIs: ', best *{time}*',
 
   flagsWhy: 'One flag for clearing a block, two if you did it without help, three if you were also quick. You have *{n}* of {of}.', nMines: '{n|# mine|# mines}', nMinesDefuse: '{n|# mine|# mines}, defuse', locked: '{id}. Locked',
@@ -68,17 +68,13 @@ export const WORDS = {
 
   theme: 'Theme', matchDevice: 'Match device', night: 'Night', hazard: 'Hazard', felt: 'Felt', paper: 'Paper', desert: 'Desert', radar: 'Radar',
   cubes: 'Cubes', keys: 'Keys', crate: 'Crate', steel: 'Steel', ice: 'Ice',
-  uCrate: 'Win {n|a game|# games}', uPaper: 'Clear {n|1 mission|# missions}', uSteel: 'Win a medium board without help', uDesert: 'Clear {n|1 daily|# dailies}', uIce: 'Earn {n|1 flag|# flags} in missions', uRadar: 'Win a hard board without help', uSoFar: '{n} so far',
-  controls: 'Controls', swipe: 'Two-finger swipe or wheel', swipeAbout: 'Auto tells a trackpad from a mouse', auto: 'Auto', turn: 'Turn', zoom: 'Zoom', reverse: 'Reverse swipe direction', turnSpeed: 'Turning speed',
-  noGuess: 'No guessing', noGuessAbout: 'Only deal boards that logic can solve', zoomNumbers: 'Zoom in on a clicked number', zoomTouch: 'Off: a tap lights up what it touches, holding it zooms', zoomClick: 'Off: a click lights up what it touches, Z zooms',
-  plain: 'Single-colour numbers', plainAbout: 'Tell them apart by shape, not colour', pace: 'Pace', paceAbout: 'Show how far ahead of your best win you are',
-  numberHelp: 'Numbers', numberHelpAbout: 'For easy mode and missions. Competitive games, dailies, races and challenges leave all of this off.', tidy: 'Finished numbers go away', tidyAbout: 'Once every cube around them is open or flagged', highlight: 'Light up what a number touches', highlightAbout: 'When you point at it or tap it. No records while this is on', around: 'Open around finished numbers', aroundAbout: 'Once all its mines are flagged, the rest around a number opens: when you click it, or by itself with the last flag. A wrong flag can set off a mine. No records while this is on', off: 'Off', onClick: 'On click', onFlag: 'On last flag',
-  soundMotion: 'Sound and motion', volume: 'Volume', vibration: 'Vibration', effects: 'Effects', effectsAbout: 'Less: no shaking, no flying pieces, no waiting', full: 'Full', less: 'Less',
-  data: 'Your data', counts: 'Help improve the game', countsAbout: 'Adds anonymous counts, such as games started and finished. Nothing that says who you are.', privacy: 'What is stored, and where',
+  uCrate: 'Win {n|a game|# games}', uPaper: 'Clear {n|1 mission|# missions}', uSteel: 'Win a medium board without hints', uDesert: 'Clear {n|1 daily|# dailies}', uIce: 'Earn {n|1 flag|# flags} in missions', uRadar: 'Win a hard board without hints', uSoFar: '{n} so far',
+  turn: 'Turn', zoom: 'Zoom', volume: 'Volume', calm: 'Less motion', calmAbout: 'No shaking and no flying pieces', plain: 'Single-colour numbers', plainAbout: 'Tell them apart by shape, not colour',
+  counts: 'Help improve the game', countsAbout: 'Adds anonymous counts, such as games started and finished. Nothing that says who you are.', privacy: 'What is stored, and where',
 
   account: 'Keep your progress', accountAbout: 'Sign in with a passkey to see the same progress on every device. No email and no password: your phone or computer checks that it is you.',
   makeKey: 'Create a passkey', haveKey: 'I have one', signedIn: 'Signed in. Your progress is kept with your passkey.', syncedAt: 'Last synced {time}', signOut: 'Sign out', deleteAccount: 'Delete my account', deleteSure: 'Tap again to delete it',
-  deleted: 'Your account is gone. This device keeps its own progress.', keyFailed: 'That did not work. Nothing was changed.', noKeys: 'This browser cannot use passkeys.', signedInToast: 'Signed in.',
+  deleted: 'Your account is gone. This device keeps its own progress.', keyFailed: 'That did not work. Nothing was changed.', signedInToast: 'Signed in.',
 
   dailyIntro: 'One block a day, the same for everyone.', dailyRules: 'Competitive rules. Your first try counts for the leaderboard, as long as you use no hints and take nothing back. Pausing does not stop its clock.',
   boardToday: 'Leaderboard', yesterday: 'Yesterday', todayTab: 'Today', playAgain: 'Play again', nobody: 'Nobody has cleared it yet.', tally: '{n|1 player has|# players have} tried it, {m} cleared it.',
@@ -97,10 +93,10 @@ export const WORDS = {
   raceBusy: 'No new board during a race.',
 
   howRules1: 'Some cubes hide mines. Open all the others.', howRules2: 'A number counts the mines touching it, on every side, edge and corner. A cube has up to 26 neighbours.', howRules3: 'When a number has all its flags, everything else around it is safe.',
-  howRules4: 'When a number has as many closed cubes left as mines, they are all mines.', howRules5: 'In easy mode and missions, numbers disappear when they have nothing left to tell you.', howRules6: 'In Defuse you remove mines instead of flagging them, and the numbers around them drop.',
+  howRules4: 'When a number has as many closed cubes left as mines, they are all mines.', howRules5: 'Easy mode, missions and the lesson help: a number shows what it touches, a click on one with all its flags opens the rest around it, and finished ones go away.', howRules6: 'In Defuse you remove mines instead of flagging them, and the numbers around them drop.',
   playLesson: 'Play the lesson', controlsFor: 'Controls for', trackpad: 'Trackpad', mouse: 'Mouse', touch: 'Touch',
-  kDrag: 'Drag', kZoomSlide: 'Zoom and slide', kTwoFingers: 'Two fingers', kTap: 'Tap', kHoldFlag: 'Press and hold, or switch the tool to Flag', kSee: 'See what a number touches', kTapIt: 'Tap it', kZoomNumber: 'Zoom in on a number', kHoldIt: 'Press and hold it',
-  kSwipe: 'Swipe with two fingers, or drag', kPinch: 'Pinch', kWheel: 'Wheel', kSlide: 'Slide', kShiftDrag: 'Shift and drag', kClickOr: 'Click, or', kTwoClickOr: 'Two-finger click, or', kRightOr: 'Right-click, or', kPoint: 'Point at it', kBehind: 'Reach a cube behind others', kCrack: 'Point through the crack', kRecentre: 'Recentre', kTurnKeys: 'Turn with keys', kMove: 'Move between cubes', kArrows: 'Arrow keys, with Shift for nearer and further', kSpace: 'Space',
+  kDrag: 'Drag', kZoomSlide: 'Zoom and slide', kTwoFingers: 'Two fingers', kTap: 'Tap', kHoldFlag: 'Press and hold, or switch the tool to Flag',
+  kSwipe: 'Swipe with two fingers, or drag', kPinch: 'Pinch', kWheel: 'Wheel', kSlide: 'Slide', kShiftDrag: 'Shift and drag', kClickOr: 'Click, or', kTwoClickOr: 'Two-finger click, or', kRightOr: 'Right-click, or', kBehind: 'Reach a cube behind others', kCrack: 'Point through the crack', kRecentre: 'Recentre', kTurnKeys: 'Turn with keys', kMove: 'Move between cubes', kArrows: 'Arrow keys, with Shift for nearer and further', kSpace: 'Space',
 
   paused: 'Paused', resume: 'Resume', startOver: 'Start over', quit: 'Quit to title', close: 'Close',
   broke: 'Something broke. Your stats are safe.', reload: 'Reload', unsupported: 'This game draws in 3D with WebGL 2, and this browser has it turned off or does not have it. Try a current version of Chrome, Safari, Firefox or Edge, with hardware acceleration on.',
@@ -110,7 +106,7 @@ export const WORDS = {
   p2: '*Leaderboard.* Playing the daily online stores a random number for this browser, your time, your moves and the name you typed, if any. They are deleted after 60 days.',
   p3: '*Races.* A room keeps the names and moves of its players for as long as it is open, and nothing afterwards.',
   p4: '*Passkey.* If you create one, the server stores its public half, a copy of your stats and your nickname, if any. One cookie keeps you signed in. No email. Deleting your account deletes all of it at once, except leaderboard times, which go after their 60 days.',
-  p5: '*Anonymous counts.* Totals per day, such as how many medium boards were started and how many were won, and whether it was on a touch screen. No identifier, address or cookie, so they cannot be traced to anyone. The switch in Settings turns them off, and so does your browser\'s Do Not Track or Global Privacy Control.',
+  p5: '*Anonymous counts.* Totals per day, such as how many medium boards were started and how many were won, and whether it was on a touch screen. No identifier, address or cookie, so they cannot be traced to anyone. The switch below turns them off, and so does your browser\'s Do Not Track or Global Privacy Control.',
   p6: '*Challenge links.* Everything is in the link itself. The server never sees it.',
 } as const satisfies Record<string, string>;
 

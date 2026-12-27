@@ -18,8 +18,8 @@ const work = (page: Page, upTo: number) => page.evaluate((upTo) => {
 }, upTo);
 const spent = (page: Page) => game<number>(page, (g, s) => g.topo.cells.filter((c: number, k: number) => g.state[c] === 1 && g.values[c] && s.snT[k] > 0 && g.topo.neighbors[c].every((n: number) => g.state[n])).length);
 
-test('by default numbers are only numbers: nothing lights up and a click goes to the cube behind', async ({ page }) => {
-  await visit(page, { settings: quick });
+test('competitive: numbers are only numbers: nothing lights up and a click goes to the cube behind', async ({ page }) => {
+  await visit(page, { settings: { ...quick, easy: false } });
   await deal(page);
   // Somewhere a number is drawn right in front of a closed cube.
   const at = await page.evaluate(() => {
@@ -45,59 +45,30 @@ test('by default numbers are only numbers: nothing lights up and a click goes to
   await page.evaluate(() => { const { session: s } = window.determine, g = s.game; for (const c of g.topo.cells) if (g.state[c] === 1) { s.primary(c); s.secondary(c); } });
   expect(await game<number>(page, (g) => g.progress)).toBe(before);
   expect(await app(page, 'minesLeft')).toBe(9);
-  expect(await app(page, 'helped')).toBe(false);
 });
 
-test('a flag can open around finished numbers and spread, and then there is no record', async ({ page }) => {
-  const errors = await visit(page, { settings: { ...quick, around: 'flag' } });
-  await deal(page, 'hard', 555);
-  const r = await page.evaluate(() => {
-    const { session: s } = window.determine, g = s.game;
-    let biggest = 0, opened = 0;
-    for (const c of g.topo.cells) {
-      if (g.over || !g.mines[c] || g.state[c] || !g.topo.neighbors[c].some((n: number) => g.state[n] === 1)) continue;
-      const was = g.safeRemaining; s.secondary(c); const n = was - g.safeRemaining;
-      biggest = Math.max(biggest, n); opened += n;
-    }
-    return { biggest, opened, status: g.status, moves: s.steps.length };
-  });
-  expect(r.biggest).toBeGreaterThan(15);
-  expect(r.opened).toBeGreaterThan(100);
-  expect(await app(page, 'helped')).toBe(true);
-  await work(page, 1);
-  await expect(page.getByText('With help, so no record')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Challenge a friend' })).toHaveCount(0);
-  expect(await page.evaluate(() => window.determine.app.own.value.entries['hard block classic'])).toMatchObject({ won: 1, best: null });
-  expect(errors).toEqual([]);
-});
-
-test('help switched on for a moment counts, even after a reload', async ({ page }) => {
-  await visit(page, { settings: quick });
-  await deal(page);
-  await page.evaluate(() => { const { set } = window.determine.app; set('highlight', true); set('highlight', false); });
-  await work(page, 0.95);
-  await page.reload();
-  await page.getByRole('button', { name: /Continue/ }).click();
-  expect(await app(page, 'helped')).toBe(true);
-  await work(page, 1);
-  await expect(page.getByText('With help, so no record')).toBeVisible();
-  // The next one is clean again.
-  await deal(page);
-  expect(await app(page, 'helped')).toBe(false);
-});
-
-test('finished numbers go away unless told to stay', async ({ page }) => {
-  await visit(page, { settings: quick });
+test('easy: a finished number opens the rest around it, goes away, and the time still counts', async ({ page }) => {
+  const errors = await visit(page, { settings: quick });
   await deal(page, 'medium', 171);
-  // The first click alone can open most of the block, and then little has been flagged.
-  await work(page, 0.97);
+  const opened = await page.evaluate(() => {
+    const { session: s } = window.determine, g = s.game, open = () => g.topo.cells.filter((c: number) => g.state[c] === 1);
+    for (const c of g.topo.cells) if (g.mines[c]) s.secondary(c);
+    let n = 0;
+    for (let again = true; again && !g.over;) {
+      again = false;
+      for (const c of open()) if (g.values[c] && g.canChord(c)) { const was = open().length; s.primary(c); n += open().length - was; again = true; }
+    }
+    return n;
+  });
+  expect(opened).toBeGreaterThan(0);
   await settle(page);
   expect(await spent(page)).toBe(0);
-  await page.evaluate(() => window.determine.app.set('tidy', false));
-  expect(await spent(page)).toBeGreaterThan(5);
-  await page.evaluate(() => window.determine.app.set('tidy', true));
-  expect(await spent(page)).toBe(0);
-  expect(await app(page, 'helped')).toBe(false);
+  await work(page, 1);
+  await expect(page.getByText('New best time')).toBeVisible();
+  // Never sent to anybody as a time to beat, and kept apart from the competitive ones.
+  await expect(page.getByRole('button', { name: 'Challenge a friend' })).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(window.determine.app.own.value.entries))).toEqual(['medium block classic']);
+  expect(errors).toEqual([]);
 });
 
 test('competitive: no help whatever the settings say, and its own best times', async ({ page }) => {
@@ -109,6 +80,8 @@ test('competitive: no help whatever the settings say, and its own best times', a
   await page.getByRole('radio', { name: /^Easy (?!mode)/ }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.locator('.where')).toHaveText('Easy block');
+  // With a mouse and no hints there is nothing to put at the bottom.
+  await expect(page.locator('.dock')).toHaveCount(0);
   await settle(page);
   await page.mouse.click(640, 400);
   await expect.poll(() => app(page, 'status')).toBe('playing');
@@ -142,17 +115,16 @@ test('competitive: no help whatever the settings say, and its own best times', a
 });
 
 test('dailies and challenges leave the help off', async ({ page }) => {
-  await visit(page, { settings: { ...quick, highlight: true, around: 'click' } });
+  await visit(page, { settings: quick });
   await page.evaluate(() => window.determine.session.daily(true));
   await expect.poll(() => app(page, 'status')).toBe('playing');
-  expect(await app(page, 'aids')).toEqual({ light: false, around: 'off', tidy: false });
+  expect(await app(page, 'aids')).toEqual({ numbers: false, chord: false });
   await page.evaluate(() => { const { session: s } = window.determine; s.challenge({ spec: { shape: 'block', dims: [5, 5, 5], mines: 8, mode: 'classic', seed: 5, noGuess: true }, start: 3, seconds: 9, name: '' }); });
   await expect.poll(() => app(page, 'status')).toBe('playing');
-  expect(await app(page, 'aids')).toEqual({ light: false, around: 'off', tidy: false });
-  expect(await app(page, 'helped')).toBe(false);
+  expect(await app(page, 'aids')).toEqual({ numbers: false, chord: false });
   // Neither carries over into the next normal game.
   await deal(page);
-  expect(await app(page, 'aids')).toEqual({ light: true, around: 'click', tidy: true });
+  expect(await app(page, 'aids')).toEqual({ numbers: true, chord: true });
 });
 
 test('a crack leads to the cube behind it, which shows its outline', async ({ page }) => {
@@ -234,10 +206,10 @@ test('numbers in front cover those behind, and none go missing', async ({ page }
 });
 
 test('moving in leads through the cubes in front', async ({ page }) => {
-  await visit(page, { settings: quick });
-  await deal(page, 'hard', 555);
-  await work(page, 0.3);
-  await settle(page);
+  await visit(page, { settings: { ...quick, easy: false } });
+  // Boards are random. Wanted is one whose middle still has a cube right in front.
+  const depth = () => page.evaluate(() => { const { stage: s } = window.determine, c = s.pick(0, 0); return c < 0 ? Infinity : s.place(s.slot[c], s.rig.camera.position.clone()).distanceTo(s.rig.camera.position) - s.rig.distance; });
+  for (let k = 0; k < 12; k++) { await deal(page, 'hard', 555); await work(page, 0.3); await settle(page); if ((await depth()) < -5) break; }
   const seen = () => page.evaluate(() => { const { stage } = window.determine; return { glass: stage.through.length, hit: stage.pick(0, 0) }; });
   const far = await seen();
   // Away from the block, everything is solid.

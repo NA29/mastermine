@@ -15,12 +15,14 @@ async function playToTheEnd(page: import('@playwright/test').Page) {
     await page.waitForFunction(() => { const r = window.determine.stage.rig; return Math.abs(r.goalYaw - r.yaw) + Math.abs(r.goalPitch - r.pitch) < 0.004; });
     const h = await app(page, 'hint');
     expect(h.kind).not.toBe('none');
-    let at = null, cell = -1;
+    let at = null, cell = -1, close = false;
     for (const c of h.cells) if ((at = await aim(page, c))) { cell = c; break; }
     if (!at) { cell = h.cells[0]; at = await find(page, cell); }
     if (!at) {
-      // Buried: pull the cubes apart.
-      await page.keyboard.press('x'); await settle(page); at = await find(page, cell);
+      // Buried: go in after it.
+      await page.mouse.move(box.width / 2, box.height / 2);
+      for (let k = 0; k < 6; k++) await page.keyboard.press('+');
+      await settle(page); at = await find(page, cell); close = true;
     }
     expect(at, `cube ${cell} can be reached`).not.toBeNull();
     const button = h.kind === 'mine' ? 'right' : 'left';
@@ -35,7 +37,7 @@ async function playToTheEnd(page: import('@playwright/test').Page) {
     }
     if ((await app(page, 'status')) === 'won') break; // the camera now drifts for good
     await settle(page);
-    if (await app<number>(page, 'spread')) await page.keyboard.press('x');
+    if (close) await page.keyboard.press('c');
     await settle(page);
   }
 }

@@ -1,6 +1,6 @@
 import { effect } from '@preact/signals';
 import type { Stage } from '../render/stage';
-import { blind, board, panel, pointer, result, screen, session, settings, spread, tense, tool } from './session';
+import { blind, board, panel, pointer, result, screen, session, tense, tool } from './session';
 import { sound } from '../audio/sound';
 
 const HOLD_MS = 340;
@@ -55,7 +55,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
   };
   const pick = (x: number, y: number, blunt = false) => stage.pick(...ndc(x, y), blunt);
   const playing = () => screen.value === 'play' && !panel.value && !blind.value;
-  const speed = () => (4.6 / Math.min(innerWidth, innerHeight * 1.2)) * settings.value.sensitivity * Math.max(0.4, Math.min(1, 1 / rig.zoomLevel) ** 0.6);
+  const speed = () => (4.6 / Math.min(innerWidth, innerHeight * 1.2)) * Math.max(0.4, Math.min(1, 1 / rig.zoomLevel) ** 0.6);
 
   const spin = (dx: number, dy: number) => {
     rig.orbit(-dx, dy);
@@ -80,7 +80,6 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     canvas.classList.remove('grabbing');
   };
   effect(() => { if (board.value) abandon(); });
-  effect(() => { void spread.value; if (cursor >= 0 && !stage.reachable(cursor)) setCursor(-1); });
   /** The last click that opened something. A second one right on top of it is half of a double-click. */
   let opened = { t: -1e9, x: 0, y: 0 };
 
@@ -208,19 +207,15 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     const dx = e.deltaX * unit, dy = e.deltaY * unit;
     rig.halt();
     if (e.ctrlKey || e.metaKey) return rig.zoomBy(Math.exp(Math.max(-60, Math.min(60, dy)) * 0.0105), ...at);
-    const want = settings.value.scroll;
-    if (want !== 'auto') wheelKind = want;
-    else {
-      const pad = looksLikeTrackpad(e as unknown as Parameters<typeof looksLikeTrackpad>[0], pageZoom());
-      // Decide once per gesture; a sideways swipe settles it for good.
-      if (e.timeStamp - wheelAt > 250) {
-        if (pad !== null) wheelKind = pad ? 'orbit' : 'zoom';
-      } else if (pad && e.deltaX) wheelKind = 'orbit';
-      pointer.value = wheelKind === 'orbit' ? 'trackpad' : 'mouse';
-    }
+    const pad = looksLikeTrackpad(e as unknown as Parameters<typeof looksLikeTrackpad>[0], pageZoom());
+    // Decide once per gesture; a sideways swipe settles it for good.
+    if (e.timeStamp - wheelAt > 250) {
+      if (pad !== null) wheelKind = pad ? 'orbit' : 'zoom';
+    } else if (pad && e.deltaX) wheelKind = 'orbit';
+    pointer.value = wheelKind === 'orbit' ? 'trackpad' : 'mouse';
     wheelAt = e.timeStamp;
     if (wheelKind === 'zoom') return rig.zoomBy(Math.exp(Math.max(-90, Math.min(90, dy)) * 0.0024), ...at);
-    const s = speed() * 0.72 * (settings.value.invert ? -1 : 1);
+    const s = speed() * 0.72;
     stage.hover(-1);
     spin(-dx * s, -dy * s);
   }, { passive: false });
@@ -283,9 +278,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       case 'f': if (target >= 0) { session.secondary(target); if (target === cursor) session.tell(cursor); } break;
       case 'z': session.isolate(target); break;
       case 'h': session.askHint(); break;
-      case 'x': session.setSpread(spread.value ? 0 : 0.7); break;
       case 'c': rig.resetView(); break;
-      case 't': tool.value = tool.value === 'open' ? 'mark' : 'open'; break;
       case '?': panel.value = 'help'; break;
       case '+': case '=': rig.zoomBy(0.86); break;
       case '-': rig.zoomBy(1.16); break;

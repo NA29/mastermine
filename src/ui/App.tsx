@@ -97,7 +97,7 @@ function Hud() {
   const time = useComputed(() => a.formatTime(a.seconds.value));
   const racing = a.run.value.kind === 'race';
   const over = a.status.value === 'won' || (a.status.value === 'lost' && !racing);
-  const sweep = a.spec.value?.mode === 'sweep';
+  const sweep = a.spec.value?.mode === 'sweep', touch = a.pointer.value === 'touch';
   const mark = t(sweep ? 'defuse' : 'flag');
   const mood: Mood = a.status.value === 'won' ? 'cool' : a.status.value === 'lost' ? 'dead' : a.tense.value ? 'tense' : 'fine';
   const pick = (t: a.Tool) => () => { a.tool.value = t; sound.tick(); };
@@ -119,14 +119,13 @@ function Hud() {
       {racing ? <Rivals /> : <Pace />}
       <div class="bottom">
         <Note />
-        {over ? <Outcome /> : (
+        {over ? <Outcome /> : a.dock.value && (
           <div class="dock slab">
-            <div class="tools" role="radiogroup" aria-label={t('tapAction')} onKeyDown={radioKeys}>
-              <button class="key" data-down={a.tool.value === 'open'} role="radio" aria-checked={a.tool.value === 'open'} tabIndex={a.tool.value === 'open' ? 0 : -1} title={t('toSwitch', { tool: t('open') })} onClick={pick('open')}><Icon name="open" /><span>{t('open')}</span></button>
-              <button class="key" data-down={a.tool.value === 'mark'} role="radio" aria-checked={a.tool.value === 'mark'} tabIndex={a.tool.value === 'mark' ? 0 : -1} title={t('toSwitch', { tool: mark })} onClick={pick('mark')}><Icon name={sweep ? 'defuse' : 'flag'} /><span>{mark}</span></button>
-            </div>
-            <button class="key aid" data-down={a.spread.value > 0} aria-pressed={a.spread.value > 0} title={t('spreadTip')} onClick={() => session.setSpread(a.spread.value ? 0 : 0.7)}><Icon name="spread" /><span>{t('spread')}</span></button>
-            {!a.bare.value && <button class="key aid" title={t('hintTip')} onClick={() => session.askHint()}><Icon name="hint" /><span>{t('hint')}</span></button>}
+            {touch && <div class="tools" role="radiogroup" aria-label={t('tapAction')} onKeyDown={radioKeys}>
+              <button class="key" data-down={a.tool.value === 'open'} role="radio" aria-checked={a.tool.value === 'open'} tabIndex={a.tool.value === 'open' ? 0 : -1} onClick={pick('open')}><Icon name="open" /><span>{t('open')}</span></button>
+              <button class="key" data-down={a.tool.value === 'mark'} role="radio" aria-checked={a.tool.value === 'mark'} tabIndex={a.tool.value === 'mark' ? 0 : -1} onClick={pick('mark')}><Icon name={sweep ? 'defuse' : 'flag'} /><span>{mark}</span></button>
+            </div>}
+            {!a.bare.value && <button class="key aid" title={t('hintTip')} onClick={() => session.askHint()}><Icon name="bulb" /><span>{t('hint')}</span></button>}
           </div>
         )}
       </div>
@@ -137,7 +136,7 @@ function Hud() {
 /** How this game compares with the best win on the same kind of block. It only changes when cubes open. */
 function Pace() {
   const gap = a.gap.value;
-  if (gap === null || !a.settings.value.pace || a.status.value !== 'playing') return null;
+  if (gap === null || a.status.value !== 'playing') return null;
   const n = Math.round(Math.abs(gap));
   return <p class="pace" data-behind={gap > 0 && n > 0}>{n ? t(gap < 0 ? 'ahead' : 'behind', { n }) : t('level')}</p>;
 }
@@ -201,9 +200,9 @@ function Outcome() {
       (r.won ? t(r.assisted ? 'shareHelp' : 'shareWon', { time }) : t('shareLost', { n: cleared })) + (days > 1 ? `, ${t('shareDays', { n: days })}` : ''),
     ].join('\n'));
   };
-  // Only a time that was played straight through can be somebody else's target.
+  // Only a time that was played straight through, by the rules of a challenge, can be somebody else's target.
   const { origin } = session;
-  const duel = r.won && !r.assisted && origin && k.kind !== 'daily' && k.kind !== 'tutorial' ? () => send(
+  const duel = r.won && !r.assisted && origin && a.strict.value && k.kind !== 'daily' ? () => send(
     t('shareChallenge', { time: exact(r.seconds) }),
     `${location.origin}${location.pathname}#beat=${encode({ ...origin, seconds: r.seconds, name: a.settings.value.nick })}`,
   ) : null;

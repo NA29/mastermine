@@ -4,11 +4,10 @@ import { DOTS } from '../render/glyphs';
 /* Drawn on a 24 grid with square ends and solid shapes, to sit on the keys the way the original's symbols did. */
 const paths: Record<string, JSX.Element> = {
   menu: <path d="M3 5h18v3H3zM3 10.5h18v3H3zM3 16h18v3H3z" />,
+  bulb: <><path d="M8 1.5h8L20 5v6l-3.5 4v2h-9v-2L4 11V5zm-.7 4.9v3.2l2.2 2.2V6.9l1.6-1.7H8.5z" fill-rule="evenodd" /><path d="M7.5 18.5h9v2h-9zM9.5 21.2h5V23h-5z" /></>,
   open: <><path d="m12 2 9 4.7-9 4.7-9-4.7z" /><path d="m2.5 8.5 8.5 4.5v9.5L2.5 18z" opacity=".55" /><path d="M21.5 8.5 13 13v9.5l8.5-4.5z" opacity=".8" /></>,
   flag: <><path d="M4.5 2h3v20h-3z" /><path d="M7.5 2.5 21.5 9 7.5 15.5z" class="red" /></>,
   defuse: <><circle cx="12" cy="12" r="6.5" /><path d="M10.8 1.5h2.4v21h-2.4z" /><path d="M1.5 10.8h21v2.4h-21z" /><path d="m4.2 5.9 1.7-1.7 13.9 13.9-1.7 1.7z" /><path d="M18.1 4.2 19.8 5.9 5.9 19.8l-1.7-1.7z" /></>,
-  hint: <path d="M7 8.5C7 5 9 3 12.2 3S17.5 5 17.5 8c0 4.2-4 4-4 7.5h-3.2c0-4.8 3.7-5 3.7-7.3 0-1.2-.7-2.2-1.9-2.2-1.3 0-2 1-2 2.5zM10.2 17.5h3.4V21h-3.4z" />,
-  spread: <><path d="M9 9h6v6H9z" /><path d="M2 2h7L6.7 4.3l3 3L7.3 9.7l-3-3L2 9zM22 2v7l-2.3-2.3-3 3-2.4-2.4 3-3L15 2zM2 22v-7l2.3 2.3 3-3 2.4 2.4-3 3L9 22zM22 22h-7l2.3-2.3-3-3 2.4-2.4 3 3L22 15z" /></>,
   close: <path d="M6.2 3.8 12 9.6l5.8-5.8 2.4 2.4-5.8 5.8 5.8 5.8-2.4 2.4-5.8-5.8-5.8 5.8-2.4-2.4L9.6 12 3.8 6.2z" />,
   share: <path d="M12 2l6 6h-4v8h-4V8H6zM3 13h4v5h10v-5h4v9H3z" />,
   back: <path d="M10 3v5h5a6 6 0 0 1 0 13H6v-3.5h9a2.5 2.5 0 0 0 0-6h-5v5L2.5 9.8z" />,

@@ -148,25 +148,6 @@ export class Game {
     return this.spec.mode === 'sweep' ? this.play((ev) => this.defuse(targets, ev)) : targets.flatMap((n) => this.mark(n));
   }
 
-  /**
-   * After cubes were flagged: every number that got its last flag opens the rest around it, and whatever number that
-   * uncovers may go on. One chord at a time, with how far it has spread, so each can be recorded and shown.
-   */
-  *domino(flagged: readonly number[]): Generator<{ i: number; far: number; move: Move }> {
-    let ring = new Set(flagged.flatMap((f) => this.topo.neighbors[f]!));
-    for (let far = 1; ring.size; far++) {
-      const next = new Set<number>();
-      for (const i of ring) {
-        const move = this.chord(i);
-        if (!move.length) continue;
-        yield { i, far, move };
-        if (this.over) return;
-        for (const e of move) if (e.t === 'open' && e.value) next.add(e.i);
-      }
-      ring = next;
-    }
-  }
-
   /** Take back the move that lost the game. */
   rewind(): boolean {
     if (this.status !== 'lost' || !this.undo) return false;

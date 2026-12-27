@@ -225,7 +225,7 @@ test('a click while the view turns by itself opens nothing', async ({ page }) =>
 test('no visible pixel of a number ever opens a cube', async ({ page }) => {
   test.setTimeout(80_000);
   await page.setViewportSize({ width: 360, height: 640 });
-  await visit(page, { settings: { theme: 'classic', highlight: true } });
+  await visit(page, { settings: { theme: 'classic' } });
   let looked = 0;
   for (let round = 0; round < 6; round++) {
     await page.evaluate((r) => { const s = window.determine.session; if (r % 2) s.free('easy', 'block', 'classic'); else s.mission(4); }, round);

@@ -13,9 +13,9 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 | Click held > 250 ms is silently dropped | Clicks are decided by travel, never by time |
 | Needs right-drag, middle-click, mouse wheel | Trackpad first: two-finger swipe orbits, pinch zooms, keys act on the hovered cube |
 | Camera recentres while you aim | Camera only moves when the player asks |
-| Cannot tell which cubes a number refers to | A setting lights up a number's neighbours. Off by default, and such games set no records |
-| Cannot see inside the block | Zooming in leads into it: cubes dissolve as the view reaches them. Flags can be seen through. Spread pulls the cubes apart |
-| Finished numbers clutter the space | Numbers with nothing left to say go away. A setting keeps them |
+| Cannot tell which cubes a number refers to | In easy mode, a number lights up its neighbours |
+| Cannot see inside the block | Zooming in leads into it: cubes dissolve as the view reaches them. Flags can be seen through, and a crack leads to the cube behind it |
+| Finished numbers clutter the space | In easy mode, numbers with nothing left to say go away |
 | Boards often end in a coin flip | Boards are proven solvable by logic from the first click |
 | Flat look, no feedback | Voxel-lit cubes, spring and rigid-body motion, synthesised sound |
 | No touch support | Tap, hold, drag, pinch; thumb-reach tool switch |
@@ -28,17 +28,17 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R1.3 Classic: flag mines. Win when every safe cube is open.
 - R1.4 Defuse (`sweep` in code): take mines out instead. A defused mine lowers its neighbours' numbers, a number that reaches 0
   opens its neighbours. Defusing a safe cube loses.
-- R1.5 Opening around finished numbers is a setting: off (default), on a click on the number, or by itself with the last flag, which can spread. Flagging everything around a number comes with it.
-- R1.9 New games are competitive unless easy mode is chosen. Competitive games allow no hints, no taking back and no help with numbers, and every number stays. They keep their own best times. Dailies, races and challenges have the same rules for numbers.
-- R1.10 A game that had help from hints, taking back, lit-up neighbours or R1.5 sets no records. The server refuses such moves in a daily.
-- R1.6 "No guessing" is on by default. The solver proves the board from the first click.
+- R1.5 In easy mode, a click on a number that has all its flags opens the rest around it, and a right click on one with as many closed cubes as mines flags them.
+- R1.9 There are two ways to play and nothing to set up in either. Competitive is the default: no hints, no taking back, no help with numbers, and every number stays. Easy mode has all of it at once: hints, taking back, R1.5, R3.1, R3.2, and finished numbers go away. Each keeps its own best times. Dailies, races and challenges have the competitive rules for numbers. Missions and the lesson have the easy ones.
+- R1.10 A game with a hint or a move taken back sets no records. The server refuses R1.5 in a daily. Only competitive wins can be sent as a challenge.
+- R1.6 No board needs a guess. The solver proves the board from the first click.
 - R1.7 Same seed + same first cube = same board, on every machine.
 - R1.8 After a loss, one can rewind the fatal move. The run is then marked assisted and sets no records.
   Only the mine that was hit is shown until the player gives up on the board.
 
 ### R2 Controls
 - R2.1 MacBook trackpad: swipe orbit, pinch zoom, click open, two-finger click flag. No drag needed.
-- R2.2 Mouse: drag orbit, wheel zoom, click open, right click flag. Trackpad/mouse is detected; can be forced.
+- R2.2 Mouse: drag orbit, wheel zoom, click open, right click flag. Trackpad or mouse is detected.
 - R2.3 Touch: drag orbit, pinch zoom, tap acts with the chosen tool, hold does the other action.
 - R2.4 Keyboard: every action reachable, including moving a cursor through the lattice.
 - R2.5 A drag never opens a cube. A slow click always does. A tap that stops a spin does nothing else.
@@ -47,10 +47,9 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R2.8 The page never scrolls, zooms, selects text or opens a context menu during play.
 
 ### R3 Reading the board
-- R3.0 By default a number is only a number: pointing at it does nothing, and a click goes to the cube behind it.
-- R3.1 With "Light up what a number touches" on, hover a number: its unresolved neighbours light up.
-- R3.2 With the same setting, click an unsatisfied number: it stands on a plate and its closed cubes light up. The view never moves. Z (or holding it, on touch) isolates it: unrelated cubes shrink to specks. Esc or an empty click leaves. A setting makes a click isolate too.
-- R3.3 Spread pulls the cubes about 2x apart, so every cube can be reached without hiding any.
+- R3.0 In competitive games a number is only a number: pointing at it does nothing, and a click goes to the cube behind it.
+- R3.1 In easy mode, hover a number: its unresolved neighbours light up.
+- R3.2 In easy mode, click an unsatisfied number: it stands on a plate and its closed cubes light up. The view never moves. Z (or holding it, on touch) isolates it: unrelated cubes shrink to specks. Esc or an empty click leaves.
 - R3.4 Hints name the numbers that justify the move, in words, and put them on a plate. Red only ever means a flag; a hinted mine is a cube in the hint colour with a mine on it.
 - R3.5 No number is ever left out or faded because another stands in front of it. Near ones are drawn over far ones.
 - R3.10 Every cube keeps its size, flagged or not: size is what tells how far away something is. (Half-size flags were tried and read as distant ones.) Flags can be seen through, but only the nearest one is drawn, because a few layers of red are unreadable. Once no closed cube touches a flag, or any number beside it, it fades to a faint one and clicks go through it to whatever is behind. That it fades says nothing about whether it is right. A flag just placed is not clicked through until the pointer has left it.
@@ -66,7 +65,9 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R4.3 Daily: same board for everyone that day, streak, shareable result.
 - R4.4 Interactive tutorial, worded for the device in use.
 - R4.5 Stats: best times, win rate, streaks per difficulty.
-- R4.6 Unfinished games resume after a reload.
+- R4.6 Unfinished games resume after a reload, from the title screen.
+- R4.7 What there is to play and to set lives on the title screen and in the menu. While playing, the screen shows the board, the counters, the menu key and sound. Open and Flag appear for fingers only, Hint in easy mode only.
+- R4.8 Settings are only what the game cannot decide: theme, cubes, volume, less motion, single-colour numbers. Anything that changes the rules or the controls belongs to R1.9 or is decided for everyone.
 
 ### R5 Look, sound, feel
 - R5.1 Every action answers within one frame, visually and audibly.

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import * as a from '../app/session';
-import { isBlockKey, readLast, type Settings as S } from '../app/store';
+import { isBlockKey, readLast } from '../app/store';
 import { REWARDS, earned } from '../app/unlocks';
 import { sound } from '../audio/sound';
 import type { Mode } from '../core/game';
@@ -69,8 +69,7 @@ export function NewGame() {
 
   const spec = level === 'custom' ? null : levelSpec(level, shape, mode, 0, true);
   const topo = topology(shape, spec?.dims ?? dims), cells = topo.cells.length;
-  const { noGuess } = a.settings.value;
-  const cap = useMemo(() => fairCap(topo, noGuess), [topo, noGuess]);
+  const cap = useMemo(() => fairCap(topo, true), [topo]);
   const mines = spec?.mines ?? Math.min(wanted, cap);
   const { easy } = a.settings.value;
   const best = level === 'custom' ? null : a.log.value.entries[`${level} ${shape} ${mode}${easy ? '' : ' strict'}`]?.best;
@@ -142,7 +141,7 @@ export function Stats() {
   const all = Object.values(l.entries);
   const played = all.reduce((n, e) => n + e.played, 0), won = all.reduce((n, e) => n + e.won, 0);
   const days = Array.from({ length: 28 }, (_, k) => { const d = new Date(); d.setDate(d.getDate() - 27 + k); return dayKey(d); });
-  if (!played) return <div class="empty"><p>{t('noStats')}</p><button class="key lead" onClick={() => { a.panel.value = 'new'; }}>{t('newGame')}</button></div>;
+  if (!played) return <div class="stats"><div class="empty"><p>{t('noStats')}</p><button class="key lead" onClick={() => { a.panel.value = 'new'; }}>{t('newGame')}</button></div><Account /></div>;
   return (
     <div class="stats">
       <dl>
@@ -167,6 +166,7 @@ export function Stats() {
       )}
       <h3>{t('fourWeeks')}</h3>
       <div class="days">{days.map((d) => <i key={d} data-done={!!l.dailies[d]} data-clean={!!l.dailies[d]?.clean} title={l.dailies[d] ? `${d}: ${a.formatTime(l.dailies[d]!.time)}` : d}>{l.dailies[d] && <Icon name="flag" />}</i>)}</div>
+      <Account />
       <button class="quiet" onClick={() => { if (!sure) return setSure(true); setSure(false); void account.erase(); }}>{t(sure ? 'eraseSure' : 'erase')}</button>
     </div>
   );
@@ -175,8 +175,8 @@ export function Stats() {
 // ------------------------------------------------------------------ settings
 
 const Row = ({ name, about, children }: { name: string; about?: string; children: ComponentChildren }) => <div class="line"><div><b>{name}</b>{about && <small>{about}</small>}</div>{children}</div>;
-const Toggle = ({ k, name, about }: { k: { [P in keyof S]: S[P] extends boolean ? P : never }[keyof S]; name: string; about?: string }) => (
-  <Row name={name} about={about}><button class="key switch" role="switch" aria-checked={a.settings.value[k]} aria-label={name} onClick={() => { a.set(k, !a.settings.value[k]); sound.tick(); }}><Icon name="flag" /></button></Row>
+const Switch = ({ name, about, on, onFlip }: { name: string; about?: string; on: boolean; onFlip: (on: boolean) => void }) => (
+  <Row name={name} about={about}><button class="key switch" role="switch" aria-checked={on} aria-label={name} onClick={() => { onFlip(!on); sound.tick(); }}><Icon name="flag" /></button></Row>
 );
 
 /** A theme or a material, or what it takes to get it. */
@@ -202,7 +202,6 @@ const FACES: Record<CubeId, ComponentChildren> = {
 
 export function Settings() {
   const s = a.settings.value;
-  const go = (p: a.Panel) => () => { sound.tick(); a.panel.value = p; };
   return (
     <div class="settings">
       <div class="themes" role="radiogroup" aria-label={t('theme')} onKeyDown={radioKeys}>
@@ -221,45 +220,36 @@ export function Settings() {
           <Style key={id} id={`cubes:${id}`} on={s.cubes === id} name={t(id)} onPick={() => a.set('cubes', id)}><svg viewBox="0 0 60 40" aria-hidden="true">{FACES[id]}</svg></Style>
         ))}
       </div>
-      <h3>{t('controls')}</h3>
-      <Row name={t('swipe')} about={t('swipeAbout')}><Choice label={t('swipe')} value={s.scroll} options={[['auto', t('auto')], ['orbit', t('turn')], ['zoom', t('zoom')]]} onPick={(v) => a.set('scroll', v)} /></Row>
-      <Toggle k="invert" name={t('reverse')} />
-      <Row name={t('turnSpeed')}><Slider hide label={t('turnSpeed')} min={0.4} max={2} step={0.1} value={s.sensitivity} show={`${Math.round(s.sensitivity * 100)}%`} onInput={(v) => a.set('sensitivity', v)} /></Row>
-      <h3>{t('play')}</h3>
-      <Toggle k="noGuess" name={t('noGuess')} about={t('noGuessAbout')} />
-      <Toggle k="plainNumbers" name={t('plain')} about={t('plainAbout')} />
-      <Toggle k="pace" name={t('pace')} about={t('paceAbout')} />
-      <h3>{t('numberHelp')}</h3>
-      <p class="say">{t('numberHelpAbout')}</p>
-      <Toggle k="tidy" name={t('tidy')} about={t('tidyAbout')} />
-      <Toggle k="highlight" name={t('highlight')} about={t('highlightAbout')} />
-      {s.highlight && <Toggle k="zoomNumbers" name={t('zoomNumbers')} about={t(a.pointer.value === 'touch' ? 'zoomTouch' : 'zoomClick')} />}
-      <Row name={t('around')} about={t('aroundAbout')}><Choice label={t('around')} value={s.around} options={[['off', t('off')], ['click', t('onClick')], ['flag', t('onFlag')]]} onPick={(v) => a.set('around', v)} /></Row>
-      <h3>{t('soundMotion')}</h3>
-      <Row name={t('volume')}><Slider hide label={t('volume')} min={0} max={1} step={0.05} value={s.volume} show={`${Math.round(s.volume * 100)}%`} onInput={(v) => { a.set('volume', v); sound.tick(); }} /></Row>
-      {'vibrate' in navigator && a.coarse.value && <Toggle k="haptics" name={t('vibration')} />}
-      <Row name={t('effects')} about={t('effectsAbout')}><Choice label={t('effects')} value={s.motion} options={[['auto', t('auto')], ['full', t('full')], ['reduced', t('less')]]} onPick={(v) => a.set('motion', v)} /></Row>
-      <h3>{t('account')}</h3>
-      <Account />
-      <h3>{t('data')}</h3>
-      {!muzzled && <Toggle k="share" name={t('counts')} about={t('countsAbout')} />}
-      <button class="quiet" onClick={go('privacy')}>{t('privacy')}</button>
+      <div class="lines">
+        <Row name={t('volume')}><Slider hide label={t('volume')} min={0} max={1} step={0.05} value={s.volume} show={`${Math.round(s.volume * 100)}%`} onInput={(v) => { a.set('volume', v); sound.tick(); }} /></Row>
+        <Switch name={t('calm')} about={t('calmAbout')} on={a.calm.value} onFlip={(on) => a.set('motion', on ? 'reduced' : 'full')} />
+        <Switch name={t('plain')} about={t('plainAbout')} on={s.plainNumbers} onFlip={(on) => a.set('plainNumbers', on)} />
+      </div>
+      <div class="links">
+        {account.canPasskey && <button class="quiet" onClick={() => { sound.tick(); a.panel.value = 'stats'; }}>{t('account')}</button>}
+        <button class="quiet" onClick={() => { sound.tick(); a.panel.value = 'privacy'; }}>{t('privacy')}</button>
+      </div>
     </div>
   );
 }
 
+/** What the browser asks for wins over the switch. */
+export const Counts = () => (muzzled ? null : <Switch name={t('counts')} about={t('countsAbout')} on={a.settings.value.share} onFlip={(on) => a.set('share', on)} />);
+
 function Account() {
   const [sure, setSure] = useState(false);
   const busy = account.working.value, at = account.syncedAt.value;
-  if (!account.canPasskey) return <p class="say">{t('noKeys')}</p>;
+  if (!account.canPasskey) return null;
   if (!account.signedIn.value) return (
     <>
+      <h3>{t('account')}</h3>
       <p class="say">{t('accountAbout')}</p>
       <div class="acts"><button disabled={busy} onClick={() => void account.create()}>{t('makeKey')}</button><button disabled={busy} onClick={() => void account.enter()}>{t('haveKey')}</button></div>
     </>
   );
   return (
     <>
+      <h3>{t('account')}</h3>
       <p class="say">{t('signedIn')}{at && ` ${t('syncedAt', { time: new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }) })}`}</p>
       <div class="acts"><button onClick={() => void account.signOut()}>{t('signOut')}</button><button onClick={() => { if (!sure) return setSure(true); setSure(false); void account.deleteAccount(); }}>{t(sure ? 'deleteSure' : 'deleteAccount')}</button></div>
     </>
@@ -272,13 +262,13 @@ const K = ({ children }: { children: string }) => <kbd>{children}</kbd>;
 
 export function Help() {
   const [dev, setDev] = useState(a.pointer.value);
-  const touch = dev === 'touch', { highlight } = a.settings.value;
+  const touch = dev === 'touch';
   const rows: [Key, ComponentChildren][] = touch ? [
-    ['turn', t('kDrag')], ['kZoomSlide', t('kTwoFingers')], ['open', t('kTap')], ['flag', t('kHoldFlag')], ...(highlight ? [['kSee', t('kTapIt')], ['kZoomNumber', t('kHoldIt')]] as [Key, string][] : []),
+    ['turn', t('kDrag')], ['kZoomSlide', t('kTwoFingers')], ['open', t('kTap')], ['flag', t('kHoldFlag')],
   ] : [
     ['turn', t(dev === 'trackpad' ? 'kSwipe' : 'kDrag')], ['zoom', t(dev === 'trackpad' ? 'kPinch' : 'kWheel')], ['kSlide', t('kShiftDrag')],
     ['open', <>{t('kClickOr')} <K>{t('kSpace')}</K></>], ['flag', <>{t(dev === 'trackpad' ? 'kTwoClickOr' : 'kRightOr')} <K>F</K></>],
-    ...(highlight ? [['kSee', t('kPoint')], ['kZoomNumber', <K>Z</K>]] as [Key, ComponentChildren][] : []), ['kBehind', t('kCrack')], ['spread', <K>X</K>], ['hint', <K>H</K>], ['kRecentre', <K>C</K>], ['newBoard', <K>N</K>], ['mute', <K>M</K>],
+    ['kBehind', t('kCrack')], ['hint', <K>H</K>], ['kRecentre', <K>C</K>], ['newBoard', <K>N</K>], ['mute', <K>M</K>],
     ['kTurnKeys', <><K>W</K> <K>A</K> <K>S</K> <K>D</K></>], ['kMove', t('kArrows')],
   ];
   return (
@@ -288,8 +278,8 @@ export function Help() {
         <li><span class="cell well n1"><Digit n={1} /></span><p>{t('howRules2')}</p></li>
         <li><span class="cell well n3"><Digit n={3} /></span><p>{t('howRules3')}</p></li>
         <li><span class="cell cube flagged"><Icon name="flag" /></span><p>{t('howRules4')}</p></li>
-        <li><span class="cell well" /><p>{t('howRules5')}</p></li>
         <li><span class="cell cube"><Icon name="defuse" /></span><p>{t('howRules6')}</p></li>
+        <li><span class="cell well"><Icon name="bulb" /></span><p>{t('howRules5')}</p></li>
       </ul>
       <button class="key lead" onClick={() => session.tutorial()}>{t('playLesson')}</button>
       <Choice label={t('controlsFor')} value={dev} options={[['trackpad', t('trackpad')], ['mouse', t('mouse')], ['touch', t('touch')]]} onPick={setDev} />

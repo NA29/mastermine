@@ -23,7 +23,7 @@ npm run preview    # that, with leaderboard, races and accounts, at http://local
 | Reach a cube behind others | click in the crack between them | click in the crack | zoom in |
 | Flag | two-finger click, or point and press F | right click | hold, or the Flag tool |
 
-`X` spreads the cubes, `H` hints, `C` recentres, `N` starts a new board, `M` mutes, arrow keys
+`H` hints (in easy mode), `C` recentres, `N` starts a new board, `M` mutes, arrow keys
 move between cubes, `Esc` steps back out of anything. Everything is listed under How to play.
 
 ## What is in it
@@ -31,9 +31,8 @@ move between cubes, `Esc` steps back out of anything. Everything is listed under
 - **New game**: easy, medium, hard or custom, twelve shapes, two sets of rules.
   Classic flags mines. Defuse takes them out, and the numbers drop as they go.
 - **Competitive or easy mode**: a new game is competitive, without hints, taking back or help with numbers. Easy mode
-  has all of that, and its own best times.
-- **Help with numbers**, off until you want it: light up what a number touches, open the rest around it on a click or
-  with the last flag. Games with that help set no records.
+  has all of that: a number shows what it touches, a click on a finished one opens the rest around it, and it then goes
+  away. Each keeps its own best times.
 - **Daily**: one board a day, the same for everyone, with a leaderboard for first tries.
 - **Races**: up to four players on the same block, live, from a link.
 - **Challenge links**: send a friend the board you just cleared and the time to beat.

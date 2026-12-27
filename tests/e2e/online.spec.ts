@@ -27,7 +27,7 @@ const quick = { motion: 'reduced', volume: 0 };
 const pasted = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 
 test('a challenge link carries the exact board and the time to beat', async ({ browser }) => {
-  const a = await fresh(browser, { settings: { ...quick, nick: 'Ana' } });
+  const a = await fresh(browser, { settings: { ...quick, nick: 'Ana', easy: false } });
   await start(a.page, 'easy', 'sphere');
   const laid = await mines(a.page);
   await clear(a.page);
@@ -277,10 +277,11 @@ test('a passkey carries progress to a second device, and forgetting reaches both
     return { cdp, authenticatorId };
   };
   const e = (n: number, best: number) => ({ 'easy block classic': { played: n, won: n, best, streak: 1, bestStreak: 1 } });
-  const settings = async (p: Page) => { await p.evaluate(() => { window.determine.app.panel.value = 'settings'; }); };
+  // From Settings, which a new device has before it has any stats.
+  const stats = async (p: Page) => { await p.evaluate(() => { window.determine.app.panel.value = 'settings'; }); await p.getByRole('button', { name: 'Keep your progress' }).click(); };
   const a = await fresh(browser, { settings: { ...quick, nick: 'Ana' }, log: { entries: e(3, 50), stars: { 1: 3 } } });
   const keyA = await authenticator(a.page);
-  await settings(a.page);
+  await stats(a.page);
   await a.page.getByRole('button', { name: 'Create a passkey' }).click();
   await expect(a.page.getByText(/^Signed in\. Your progress/)).toBeVisible();
   await expect(a.page.getByText(/Last synced/)).toBeVisible();
@@ -289,7 +290,7 @@ test('a passkey carries progress to a second device, and forgetting reaches both
   const keyB = await authenticator(b.page);
   const { credentials } = await keyA.cdp.send('WebAuthn.getCredentials', { authenticatorId: keyA.authenticatorId });
   await keyB.cdp.send('WebAuthn.addCredential', { authenticatorId: keyB.authenticatorId, credential: credentials[0]! });
-  await settings(b.page);
+  await stats(b.page);
   await b.page.getByRole('button', { name: 'I have one' }).click();
   await expect.poll(() => b.page.evaluate(() => window.determine.app.log.value.entries['easy block classic'])).toMatchObject({ played: 7, best: 40 });
   expect(await b.page.evaluate(() => window.determine.app.settings.value.nick)).toBe('Ana');
@@ -308,14 +309,14 @@ test('a passkey carries progress to a second device, and forgetting reaches both
   await a.page.reload();
   await expect.poll(() => a.page.evaluate(() => Object.keys(window.determine.app.log.value.entries).length)).toBe(0);
 
-  await settings(a.page);
+  await stats(a.page);
   await a.page.getByRole('button', { name: 'Delete my account' }).click();
   await a.page.getByRole('button', { name: 'Tap again to delete it' }).click();
   await expect(a.page.getByRole('button', { name: 'Create a passkey' })).toBeVisible();
   expect((await b.page.request.get('/api/me')).status()).toBe(401);
   // The other device finds out by itself.
   await b.page.reload();
-  await settings(b.page);
+  await stats(b.page);
   await expect(b.page.getByRole('button', { name: 'Create a passkey' })).toBeVisible();
 });
 
@@ -364,6 +365,6 @@ test('do not track means not counted', async ({ browser }) => {
   await page.evaluate(() => { dispatchEvent(new Event('pagehide')); });
   await page.waitForTimeout(3500);
   expect(sent).toBe(0);
-  await page.evaluate(() => { window.determine.app.panel.value = 'settings'; });
+  await page.evaluate(() => { window.determine.app.panel.value = 'privacy'; });
   await expect(page.getByText('Help improve the game')).toHaveCount(0);
 });
