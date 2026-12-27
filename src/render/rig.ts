@@ -13,6 +13,8 @@ export interface Pad { top: number; bottom: number; left: number }
  */
 /** How tightly the view follows when the player moves it. Anything slower is the game moving it. */
 const HAND = 26;
+/** A flick, in radians per second. Slower than SLOW is setting the block down, not throwing it. The fastest carries on for FAST / DRAG, some 75 degrees, and rests within a second. */
+const SLOW = 0.5, FAST = 6.5, DRAG = 5;
 
 export class Rig {
   readonly camera = new PerspectiveCamera(FOV, 1, 0.5, 400);
@@ -101,8 +103,9 @@ export class Rig {
   release(vYaw = 0, vPitch = 0) {
     this.grabbed = false;
     if (this.reduced) return;
-    this.vYaw = clamp(vYaw, -14, 14);
-    this.vPitch = clamp(vPitch, -10, 10);
+    const v = Math.hypot(vYaw, vPitch), keep = v > SLOW ? Math.min(v - SLOW, FAST) / v : 0;
+    this.vYaw = vYaw * keep;
+    this.vPitch = vPitch * keep;
   }
   halt() {
     this.vYaw = this.vPitch = 0;
@@ -207,7 +210,7 @@ export class Rig {
     if (!this.grabbed) {
       this.goalYaw += (this.vYaw + this.drift) * dt;
       this.goalPitch = clamp(this.goalPitch + this.vPitch * dt, -PITCH_LIMIT, PITCH_LIMIT);
-      const f = Math.exp(-2.9 * dt);
+      const f = Math.exp(-DRAG * dt);
       this.vYaw *= f;
       this.vPitch *= f;
       if (Math.abs(this.vYaw) + Math.abs(this.vPitch) < 0.01) this.vYaw = this.vPitch = 0;

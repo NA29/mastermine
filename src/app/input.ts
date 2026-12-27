@@ -55,7 +55,8 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
   };
   const pick = (x: number, y: number, blunt = false) => stage.pick(...ndc(x, y), blunt);
   const playing = () => screen.value === 'play' && !panel.value && !blind.value;
-  const speed = () => (4.6 / Math.min(innerWidth, innerHeight * 1.2)) * Math.max(0.4, Math.min(1, 1 / rig.zoomLevel) ** 0.6);
+  /** Radians per pixel. Under a finger the near side of the block keeps up with the finger, and no more. A mouse has less room, so it gets more. */
+  const speed = (touch = false) => ((touch ? 2.4 : 4.6) / Math.min(innerWidth, innerHeight * 1.2)) * Math.max(0.4, Math.min(1, 1 / rig.zoomLevel) ** 0.6);
 
   const spin = (dx: number, dy: number) => {
     rig.orbit(-dx, dy);
@@ -147,7 +148,8 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       canvas.classList.add('grabbing');
     }
     if (mode === 'orbit') {
-      spin((f.x - px) * speed(), (f.y - py) * speed());
+      const s = speed(f.kind === 'touch');
+      spin((f.x - px) * s, (f.y - py) * s);
       trail.push({ t: e.timeStamp, x: f.x, y: f.y });
       while (trail.length > 2 && e.timeStamp - trail[0]!.t > 90) trail.shift();
     } else if (mode === 'pan') rig.pan((f.x - px) / innerHeight, (f.y - py) / innerHeight);
@@ -176,7 +178,8 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
       const a = trail[0]!, b = trail.at(-1)!;
       const dt = (b.t - a.t) / 1000;
       const fresh = !cancelled && e.timeStamp - b.t < 60 && dt > 0.008;
-      rig.release(fresh ? (-(b.x - a.x) / dt) * speed() : 0, fresh ? ((b.y - a.y) / dt) * speed() : 0);
+      const s = fresh ? speed(f.kind === 'touch') / dt : 0;
+      rig.release(-(b.x - a.x) * s, (b.y - a.y) * s);
       return;
     }
     if (was !== 'maybe' || cancelled) return;

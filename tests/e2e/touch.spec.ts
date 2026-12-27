@@ -110,3 +110,33 @@ test('scrolling a panel leaves its sliders alone', async ({ page, context }) => 
   expect(await body.evaluate((e) => e.scrollTop)).toBeGreaterThan(60);
   expect(await values()).toEqual(was);
 });
+
+test('the block keeps up with the finger, and a flick soon comes to rest', async ({ page, context }) => {
+  await visit(page);
+  await dive(page, 'Medium');
+  const cdp = await context.newCDPSession(page), [x, y] = centre(page);
+  const yaw = () => page.evaluate(() => window.mastermine.stage.rig.yaw as number);
+  await page.evaluate(() => window.mastermine.stage.rig.face(0, 0.1)); await settle(page);
+  const near = await page.evaluate(([x, y]) => window.mastermine.stage.pick((x! / innerWidth) * 2 - 1, 1 - (y! / innerHeight) * 2) as number, [x, y]);
+  const at = () => page.evaluate((c) => window.mastermine.stage.project(c).x as number, near);
+  const x0 = await at();
+  await send(cdp, 'touchStart', [[x, y]]);
+  // Turning starts once the finger has gone further than a tap may.
+  for (let k = 1; k <= 12; k++) await send(cdp, 'touchMove', [[x + k * 5, y]]);
+  await page.waitForTimeout(200);
+  const moved = (await at()) - x0;
+  expect(moved).toBeGreaterThan(30); expect(moved).toBeLessThan(75);
+  // Held still before letting go: it stays put.
+  const held = await yaw();
+  await send(cdp, 'touchEnd', []);
+  await page.waitForTimeout(300);
+  expect(Math.abs((await yaw()) - held)).toBeLessThan(0.02);
+
+  // The hardest flick there is.
+  await page.evaluate(() => { const { rig } = window.mastermine.stage; rig.grab(); rig.release(40, 0); });
+  await page.waitForTimeout(1300);
+  const rest = await yaw();
+  expect(Math.abs(rest - held)).toBeGreaterThan(0.8); expect(Math.abs(rest - held)).toBeLessThan(1.6);
+  await page.waitForTimeout(300);
+  expect(Math.abs((await yaw()) - rest)).toBeLessThan(0.02);
+});
