@@ -28,31 +28,31 @@ test('every text fits everywhere', async ({ browser }) => {
     await page.waitForTimeout(400);
     await look('new player');
     await page.evaluate((stars) => {
-      const { app } = window.determine;
-      app.own.value = { ...app.own.value, stars, seconds: 99999, cubes: 123456, entries: { 'medium hourglass sweep': { played: 888, won: 777, best: 3725, streak: 5, bestStreak: 55, speed: 1.2, thrift: 1.04 } }, dailies: { [app.today.value]: { time: 754, clean: true } } };
+      const { app } = window.mastermine;
+      app.log.value = { ...app.log.value, stars, seconds: 99999, cubes: 123456, entries: { 'medium hourglass sweep': { played: 888, won: 777, best: 3725, streak: 5, bestStreak: 55, speed: 1.2, thrift: 1.04 } }, dailies: { [app.today.value]: { time: 754, clean: true } } };
       app.saved.value = null;
       app.set('easy', false);
     }, Object.fromEntries(Array.from({ length: 11 }, (_, k) => [k + 1, 2])));
     await look('title');
     for (const p of ['new', 'missions', 'stats', 'settings', 'help', 'daily', 'race', 'privacy']) {
-      await page.evaluate((p) => { window.determine.app.panel.value = p; }, p);
+      await page.evaluate((p) => { window.mastermine.app.panel.value = p; }, p);
       await page.waitForTimeout(120);
       await look(p);
     }
-    await page.evaluate(() => { window.determine.app.panel.value = null; window.determine.app.set('easy', true); const { session } = window.determine; session.free('medium', 'hourglass', 'sweep'); session.primary(session.game.topo.cells[3]); });
+    await page.evaluate(() => { window.mastermine.app.panel.value = null; window.mastermine.app.set('easy', true); const { session } = window.mastermine; session.free('medium', 'hourglass', 'sweep'); session.primary(session.game.topo.cells[3]); });
     await expect.poll(() => app(page, 'status')).toBe('playing');
-    await page.evaluate(() => { window.determine.app.gap.value = -128; });
+    await page.evaluate(() => { window.mastermine.app.gap.value = -128; });
     await look('playing');
-    await page.evaluate(() => window.determine.session.askHint());
+    await page.evaluate(() => window.mastermine.session.askHint());
     await page.waitForTimeout(200); await look('hint');
-    await page.evaluate(() => { window.determine.app.panel.value = 'pause'; });
+    await page.evaluate(() => { window.mastermine.app.panel.value = 'pause'; });
     await page.waitForTimeout(100); await look('pause');
-    await page.evaluate(() => { const { session, app } = window.determine; app.panel.value = null; const g = session.game; session.secondary(g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c])); });
+    await page.evaluate(() => { const { session, app } = window.mastermine; app.panel.value = null; const g = session.game; session.secondary(g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c])); });
     await expect(page.locator('.outcome')).toBeVisible();
     await look('lost');
-    await page.evaluate(() => { const { session } = window.determine; session.mission(1); session.primary(session.game.topo.cells[0]); });
+    await page.evaluate(() => { const { session } = window.mastermine; session.mission(1); session.primary(session.game.topo.cells[0]); });
     await expect.poll(() => app(page, 'status')).toBe('playing');
-    await page.evaluate(() => { const s = window.determine.session, g = s.game; for (const c of g.topo.cells) if (!g.over && !g.mines[c] && !g.state[c]) s.primary(c); });
+    await page.evaluate(() => { const s = window.mastermine.session, g = s.game; for (const c of g.topo.cells) if (!g.over && !g.mines[c] && !g.state[c]) s.primary(c); });
     await expect(page.locator('.sums')).toBeVisible({ timeout: 9000 });
     await look('won');
     // The result must leave the block some room.

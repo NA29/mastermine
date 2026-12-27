@@ -38,7 +38,7 @@ export function join(c: string) {
   joining.value = true;
   tries = 0;
   // A reload in the middle of a race comes back as the same player.
-  try { token = sessionStorage.getItem('determine.race.' + code) ?? secret(); sessionStorage.setItem('determine.race.' + code, token); } catch { token = secret(); }
+  try { token = sessionStorage.getItem('mastermine.race.' + code) ?? secret(); sessionStorage.setItem('mastermine.race.' + code, token); } catch { token = secret(); }
   connect();
 }
 function connect() {

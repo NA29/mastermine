@@ -1,14 +1,14 @@
 import { BOARD_VERSION } from '../src/core/version';
 import { CODE } from '../src/online/wire';
-import { account, whoIs } from './account';
 import { admin, page } from './admin';
 import { DailyBoard, current } from './daily';
 import { Refuse, body, json, type Env } from './http';
 import { publicName } from './names';
 import { pulse } from './pulse';
 import { RaceRoom } from './race';
+import { Tally } from './tally';
 
-export { DailyBoard, RaceRoom };
+export { DailyBoard, RaceRoom, Tally };
 
 const HOUR = 3_600_000, LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const code = () => {
@@ -18,10 +18,8 @@ const code = () => {
   return out;
 };
 
-/** Who is playing: the account when signed in, otherwise a random number this browser made up. */
-async function player(req: Request, env: Env) {
-  const user = await whoIs(req, env);
-  if (user) return `u:${user}`;
+/** Who is playing: a random number this browser made up. */
+function player(req: Request) {
   const id = req.headers.get('x-player') ?? '';
   if (!/^[0-9a-f]{32}$/.test(id)) throw new Refuse(400, 'player');
   return id;
@@ -29,7 +27,7 @@ async function player(req: Request, env: Env) {
 
 async function route(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname.slice(5), [head, tail] = path.split('/');
-  if (path === 'hello') return json({ determine: BOARD_VERSION });
+  if (path === 'hello') return json({ mastermine: BOARD_VERSION });
   // Browsers always say where a request that changes something comes from. Only this page may send them.
   const socket = req.headers.get('upgrade') === 'websocket';
   if ((req.method !== 'GET' || socket) && req.headers.get('origin') !== url.origin) throw new Refuse(403, 'origin');
@@ -47,10 +45,10 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     if (req.method === 'GET') {
       const day = tail ?? '';
       if (!current(day, Date.now(), 72 * HOUR)) throw new Refuse(404, 'day');
-      return json(await env.DAILY.getByName(day).board(day, await player(req, env)));
+      return json(await env.DAILY.getByName(day).board(day, player(req)));
     }
     if (req.method !== 'POST') throw new Refuse(405, 'method');
-    const b = await body(req, 200_000), day = String(b.day), who = await player(req, env);
+    const b = await body(req, 200_000), day = String(b.day), who = player(req);
     if (b.version !== BOARD_VERSION) throw new Refuse(409, 'version');
     // Finishing just after midnight still counts.
     if (!current(day, Date.now(), tail === 'start' ? 0 : 6 * HOUR)) throw new Refuse(404, 'day');
@@ -78,7 +76,7 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
     }
     if (tail && CODE.test(tail) && socket) return env.RACE.getByName(tail).fetch(req);
   }
-  return account(req, env, url, path);
+  throw new Refuse(404, 'nothing');
 }
 
 export default {

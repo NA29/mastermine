@@ -9,7 +9,6 @@ import { THEMES } from './render/themes';
 import { App } from './ui/App';
 import { decode } from './core/challenge';
 import { t } from './words';
-import { startAccount } from './online/account';
 import { outcome, startDaily } from './online/daily';
 import { startPulse } from './online/pulse';
 import * as race from './online/race';
@@ -21,7 +20,7 @@ const ui = document.getElementById('ui')!;
 
 function unsupported() {
   document.body.classList.add('unsupported');
-  ui.innerHTML = `<main class="notice"><h1 class="wordmark">determine</h1><p>${t('unsupported')}</p></main>`;
+  ui.innerHTML = `<main class="notice"><h1 class="wordmark">mastermine</h1><p>${t('unsupported')}</p></main>`;
 }
 
 /** Links to a challenge or a race carry everything after the #, which browsers never send to a server. */
@@ -62,7 +61,7 @@ async function boot() {
     stage.resize(innerWidth, innerHeight, { top, bottom, left: over ? 0 : Math.min(px('--pad-left'), innerWidth * 0.55) });
   };
   app.session.attach(stage);
-  startDaily(); race.startRace(); startAccount(); startPulse();
+  startDaily(); race.startRace(); startPulse();
   effect(() => {
     const t = THEMES[app.themeId.value];
     document.documentElement.dataset.theme = t.id;
@@ -98,7 +97,7 @@ async function boot() {
   addEventListener('hashchange', arrive);
 
   // Tests drive the real page, but need to know where cubes are.
-  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { determine: { stage, app, session: app.session, race } });
+  if (new URLSearchParams(location.search).has('test')) Object.assign(window, { mastermine: { stage, app, session: app.session, race } });
   if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 void boot();

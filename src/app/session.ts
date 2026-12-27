@@ -11,8 +11,7 @@ import { t } from '../words';
 import type { Stage } from '../render/stage';
 import { THEMES, type CubeId, type ThemeId } from '../render/themes';
 import { layOut } from './layout';
-import { addUp } from './log';
-import { EMPTY_LOG, onStorage, readLog, readOthers, readRun, readSettings, readText, write, type Entry, type LastGame, type RunKind, type SavedRun, type Settings } from './store';
+import { EMPTY_LOG, onStorage, readLog, readRun, readSettings, readText, write, type Entry, type LastGame, type RunKind, type SavedRun, type Settings } from './store';
 import { TUTORIAL, TUTORIAL_START, tutorialGoal, type Lesson } from './tutorial';
 import { earned, newly, type RewardId } from './unlocks';
 
@@ -42,10 +41,8 @@ const prefersCalm = matches('(prefers-reduced-motion: reduce)');
 export const coarse = matches('(pointer: coarse)');
 
 export const settings = signal<Settings>(readSettings());
-/** What was played on this device, and what other devices of the same player have sent. */
-export const own = signal(readLog());
-export const others = signal(readOthers());
-export const log = computed(() => (others.value.length ? addUp([own.value, ...others.value]) : own.value));
+/** Everything played so far. It lives in this browser and nowhere else. */
+export const log = signal(readLog());
 export const themeId = computed<ThemeId>(() => {
   const id = settings.value.theme;
   return id !== 'auto' && earned(`theme:${id}`, log.value) ? id : prefersDark.value ? 'night' : 'classic';
@@ -189,8 +186,7 @@ class Session {
     addEventListener('pagehide', () => this.away());
     // Another tab may have finished or saved something.
     onStorage((key) => {
-      if (key === 'log') own.value = readLog();
-      else if (key === 'others') others.value = readOthers();
+      if (key === 'log') log.value = readLog();
       else if (key === 'run') saved.value = readRun('run');
       else if (key === 'run-daily') savedDaily.value = readRun('run-daily');
       else if (key === 'settings') settings.value = readSettings();
@@ -728,7 +724,6 @@ class Session {
         }
         l.mines += this.game.spec.mines;
       } else e.streak = 0;
-      e.at = Date.now();
       best = known === null ? e.best : e.best === null ? known : Math.min(known, e.best);
       l.entries[key] = e;
       const cubes = this.game.topo.cells.length - this.game.spec.mines - this.game.safeRemaining;
@@ -741,7 +736,7 @@ class Session {
       }
       if (won && r.kind === 'daily' && (!l.dailies[r.day] || (!assisted && (!l.dailies[r.day]!.clean || time < l.dailies[r.day]!.time))))
         l.dailies[r.day] = { time, clean: !assisted };
-      own.value = l;
+      log.value = l;
       write('log', l);
       unlocked = newly(before, log.value);
       // Until the player moves on, a loss can be taken back, even after a reload.
@@ -782,12 +777,10 @@ class Session {
 }
 export const session = new Session();
 
-/** Forget everything played here. What other devices keep is for the account to clear. */
+/** Forget everything played here. */
 export function eraseLog() {
-  own.value = structuredClone(EMPTY_LOG);
-  others.value = [];
-  write('log', own.value);
-  write('others', null);
+  log.value = structuredClone(EMPTY_LOG);
+  write('log', log.value);
 }
 
 export function dailyStreak(l = log.value): number {

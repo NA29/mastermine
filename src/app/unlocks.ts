@@ -8,7 +8,7 @@ const wins = (l: Log, only: RegExp = /./) => Object.entries(l.entries).reduce((n
 /** A best time only exists for wins without help. */
 const alone = (l: Log, only: RegExp) => +Object.entries(l.entries).some(([k, e]) => only.test(k) && e.best !== null);
 
-/** What is earned follows from the log alone, so it can never be lost, and it travels with a synced one. */
+/** What is earned follows from the log alone, so there is nothing else to save. */
 export const REWARDS: Reward[] = [
   { id: 'cubes:crate', need: 5, have: (l) => wins(l) },
   { id: 'theme:paper', need: 8, have: (l) => Object.keys(l.stars).length },

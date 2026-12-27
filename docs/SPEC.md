@@ -1,14 +1,14 @@
-# Determine: product spec
+# Mastermine: product spec
 
-Determine is 3D minesweeper. A block of cubes hangs in a tiled room. Some hold mines. Numbers left behind by
-opened cubes say how many of the (up to 26) touching cubes are mined. The name has "mine" in it, and to
-determine is all the player ever does: every board can be worked out.
+Mastermine is 3D minesweeper. A block of cubes hangs in a tiled room. Some hold mines. Numbers left behind by
+opened cubes say how many of the (up to 26) touching cubes are mined. The name has "mine" in it, and the
+mines are what you outwit: every board can be worked out, none needs a guess.
 
 The reference is egraether's Mine3D. This is a new game, not a port: no code or assets are reused.
 
 ## What was wrong with the original, and our answer
 
-| Problem in Mine3D | Answer in Determine |
+| Problem in Mine3D | Answer in Mastermine |
 | --- | --- |
 | Click held > 250 ms is silently dropped | Clicks are decided by travel, never by time |
 | Needs right-drag, middle-click, mouse wheel | Trackpad first: two-finger swipe orbits, pinch zooms, keys act on the hovered cube |

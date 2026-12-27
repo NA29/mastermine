@@ -9,7 +9,7 @@ test('tap opens, hold flags, drag turns, pinch zooms, tool switches', async ({ p
   const errors = await visit(page);
   await dive(page, 'Easy');
   const cdp = await context.newCDPSession(page), [x, y] = centre(page);
-  const rig = () => page.evaluate(() => [window.determine.stage.rig.yaw, window.determine.stage.rig.zoomLevel] as const);
+  const rig = () => page.evaluate(() => [window.mastermine.stage.rig.yaw, window.mastermine.stage.rig.zoomLevel] as const);
 
   await send(cdp, 'touchStart', [[x, y]]); await page.waitForTimeout(550); await send(cdp, 'touchEnd', []);
   expect(await app(page, 'minesLeft')).toBe(9);
@@ -65,7 +65,7 @@ test('two fingers slide, a third does not disturb them, an interrupted drag stop
   await visit(page);
   await dive(page, 'Easy');
   const cdp = await context.newCDPSession(page);
-  const state = () => page.evaluate(() => { const { rig } = window.determine.stage, p = window.determine.stage.project(62); return { x: p.x, y: p.y, zoom: rig.zoomLevel, yaw: rig.yaw }; });
+  const state = () => page.evaluate(() => { const { rig } = window.mastermine.stage, p = window.mastermine.stage.project(62); return { x: p.x, y: p.y, zoom: rig.zoomLevel, yaw: rig.yaw }; });
 
   const a = await state();
   await send(cdp, 'touchStart', [[120, 280], [230, 280]]);

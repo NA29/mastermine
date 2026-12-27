@@ -14,10 +14,9 @@ const kept = (key: string) => {
   write(key, id);
   return id;
 };
-/** Random numbers that say nothing about anyone: one for leaderboards, one to tell synced devices apart. */
-let player = '', device = '';
+/** A random number that says nothing about anyone, to tell players on a leaderboard apart. */
+let player = '';
 export const playerId = () => (player ||= kept('player'));
-export const deviceId = () => (device ||= kept('device'));
 export const secret = random;
 
 export async function call<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST', headers: Record<string, string> = {}): Promise<T> {

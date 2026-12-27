@@ -9,7 +9,6 @@ import { fairCap } from '../core/generator';
 import { LEVELS, MISSIONS, ZONES, dayKey, levelSpec, type LevelId } from '../core/levels';
 import { SHAPES, topology, type ShapeId } from '../core/topology';
 import { t, type Key } from '../words';
-import * as account from '../online/account';
 import { muzzled } from '../online/pulse';
 import * as race from '../online/race';
 import { CUBES, THEMES, type CubeId, type ThemeId } from '../render/themes';
@@ -141,7 +140,7 @@ export function Stats() {
   const all = Object.values(l.entries);
   const played = all.reduce((n, e) => n + e.played, 0), won = all.reduce((n, e) => n + e.won, 0);
   const days = Array.from({ length: 28 }, (_, k) => { const d = new Date(); d.setDate(d.getDate() - 27 + k); return dayKey(d); });
-  if (!played) return <div class="stats"><div class="empty"><p>{t('noStats')}</p><button class="key lead" onClick={() => { a.panel.value = 'new'; }}>{t('newGame')}</button></div><Account /></div>;
+  if (!played) return <div class="stats"><div class="empty"><p>{t('noStats')}</p><button class="key lead" onClick={() => { a.panel.value = 'new'; }}>{t('newGame')}</button></div></div>;
   return (
     <div class="stats">
       <dl>
@@ -166,8 +165,7 @@ export function Stats() {
       )}
       <h3>{t('fourWeeks')}</h3>
       <div class="days">{days.map((d) => <i key={d} data-done={!!l.dailies[d]} data-clean={!!l.dailies[d]?.clean} title={l.dailies[d] ? `${d}: ${a.formatTime(l.dailies[d]!.time)}` : d}>{l.dailies[d] && <Icon name="flag" />}</i>)}</div>
-      <Account />
-      <button class="quiet" onClick={() => { if (!sure) return setSure(true); setSure(false); void account.erase(); }}>{t(sure ? 'eraseSure' : 'erase')}</button>
+      <button class="quiet" onClick={() => { if (!sure) return setSure(true); setSure(false); a.eraseLog(); }}>{t(sure ? 'eraseSure' : 'erase')}</button>
     </div>
   );
 }
@@ -225,36 +223,13 @@ export function Settings() {
         <Switch name={t('calm')} about={t('calmAbout')} on={a.calm.value} onFlip={(on) => a.set('motion', on ? 'reduced' : 'full')} />
         <Switch name={t('plain')} about={t('plainAbout')} on={s.plainNumbers} onFlip={(on) => a.set('plainNumbers', on)} />
       </div>
-      <div class="links">
-        {account.canPasskey && <button class="quiet" onClick={() => { sound.tick(); a.panel.value = 'stats'; }}>{t('account')}</button>}
-        <button class="quiet" onClick={() => { sound.tick(); a.panel.value = 'privacy'; }}>{t('privacy')}</button>
-      </div>
+      <button class="quiet" onClick={() => { sound.tick(); a.panel.value = 'privacy'; }}>{t('privacy')}</button>
     </div>
   );
 }
 
 /** What the browser asks for wins over the switch. */
 export const Counts = () => (muzzled ? null : <Switch name={t('counts')} about={t('countsAbout')} on={a.settings.value.share} onFlip={(on) => a.set('share', on)} />);
-
-function Account() {
-  const [sure, setSure] = useState(false);
-  const busy = account.working.value, at = account.syncedAt.value;
-  if (!account.canPasskey) return null;
-  if (!account.signedIn.value) return (
-    <>
-      <h3>{t('account')}</h3>
-      <p class="say">{t('accountAbout')}</p>
-      <div class="acts"><button disabled={busy} onClick={() => void account.create()}>{t('makeKey')}</button><button disabled={busy} onClick={() => void account.enter()}>{t('haveKey')}</button></div>
-    </>
-  );
-  return (
-    <>
-      <h3>{t('account')}</h3>
-      <p class="say">{t('signedIn')}{at && ` ${t('syncedAt', { time: new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }) })}`}</p>
-      <div class="acts"><button onClick={() => void account.signOut()}>{t('signOut')}</button><button onClick={() => { if (!sure) return setSure(true); setSure(false); void account.deleteAccount(); }}>{t(sure ? 'deleteSure' : 'deleteAccount')}</button></div>
-    </>
-  );
-}
 
 // ------------------------------------------------------------------ help
 

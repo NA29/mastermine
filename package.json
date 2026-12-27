@@ -1,8 +1,9 @@
 {
-  "name": "determine",
+  "name": "mastermine",
   "private": true,
   "version": "1.0.0",
   "description": "3D minesweeper you can always solve by logic",
+  "homepage": "",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n game,server \"vite\" \"npm:server\"",
@@ -11,15 +12,12 @@
     "typecheck": "tsc --noEmit && tsc -p server",
     "test": "vitest run",
     "e2e": "playwright test",
-    "server": "npm run db && wrangler dev --port 8787 --persist-to .wrangler/dev",
-    "db": "wrangler d1 execute determine --local --persist-to .wrangler/dev --file server/schema.sql",
+    "server": "wrangler dev --port 8787 --persist-to .wrangler/dev",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
     "@preact/signals": "^2.12.0",
-    "@simplewebauthn/browser": "^14.2.0",
-    "@simplewebauthn/server": "^14.2.1",
     "preact": "^11.3.0",
     "three": "^0.187.0"
   },

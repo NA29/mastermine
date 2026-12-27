@@ -1,4 +1,4 @@
-# Determine
+# Mastermine
 
 3D minesweeper that never makes you guess. Some cubes in the block hide mines. Open all the others. The numbers
 left behind count the mines among the up to 26 cubes that touch them.
@@ -9,7 +9,7 @@ Runs in any current browser on a laptop, phone or tablet, installs as an app, an
 npm install
 npm run dev        # play at http://localhost:5173
 npm run build      # the finished site, in dist/
-npm run preview    # that, with leaderboard, races and accounts, at http://localhost:4199
+npm run preview    # that, with leaderboard and races, at http://localhost:4199
 ```
 
 ## Controls
@@ -40,7 +40,6 @@ move between cubes, `Esc` steps back out of anything. Everything is listed under
 - **No guessing**: every new board is proven solvable by logic from the first cube you open.
 - **Hints that explain themselves**, take-backs, a lesson, reduced motion, single-colour numbers.
 - **Themes and cube styles** to earn by playing.
-- **Progress on every device** with a passkey. No email, no password. Optional.
 
 ## How it is built
 
@@ -54,7 +53,7 @@ It keeps anonymous daily totals and nothing about anybody. How that works, and h
     src/app      session, input, saving.
     src/ui       menus and in-game controls.
     src/audio    sound synthesis.
-    src/online   leaderboard, races, accounts, anonymous counts.
+    src/online   leaderboard, races, anonymous counts.
     src/words.ts every text in the game.
     server       the Worker.
 

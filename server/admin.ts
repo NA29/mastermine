@@ -1,5 +1,6 @@
 import { cleanName } from '../src/core/challenge';
 import { Refuse, body, json, random, sha256, type Env } from './http';
+import { tally } from './tally';
 
 async function allowed(req: Request, env: Env) {
   const given = req.headers.get('x-admin-key') ?? '';
@@ -14,11 +15,7 @@ export async function admin(req: Request, env: Env, what: string): Promise<Respo
   if (what === 'stats' && req.method === 'POST') {
     const days = Math.min(365, Math.max(1, Number((await body(req)).days) || 28));
     const from = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
-    const [rows, users] = await Promise.all([
-      env.DB.prepare('SELECT day, what, level, detail, n FROM tally WHERE day >= ?').bind(from).all(),
-      env.DB.prepare('SELECT count(*) n FROM users').first<{ n: number }>(),
-    ]);
-    return json({ from, days, rows: rows.results, accounts: users?.n ?? 0 });
+    return json({ from, days, rows: await tally(env).since(from) });
   }
   if (what === 'strike' && req.method === 'POST') {
     const b = await body(req), name = cleanName(b.name);
@@ -39,7 +36,7 @@ export function page() {
 }
 
 const HTML = /* html */ `<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Determine: numbers</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Mastermine: numbers</title>
 <style nonce="NONCE">
 :root { color-scheme: light dark; --page: #f3f4f5; --surface: #fff; --ink: #191919; --soft: #666; --grid: #e3e5e7; --won: #257de0; --lost: #f47230; --left: #00b894; }
 @media (prefers-color-scheme: dark) { :root { --page: #101112; --surface: #191919; --ink: #efefef; --soft: #9c9c9c; --grid: #2e3032; --won: #338ced; --lost: #e76624; --left: #00a888; } }
@@ -67,7 +64,7 @@ svg .bar { fill: var(--won); } svg .bar.b { fill: var(--left); } svg g:hover .ba
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); padding: 5px 9px; font-size: 13px; display: none; z-index: 2; }
 .empty { color: var(--soft); }
 </style>
-<main id="main"><header><h1>Determine: numbers</h1><form id="open"><input id="key" type="password" autocomplete="current-password" aria-label="Admin key" placeholder="Admin key" required><select id="days" aria-label="Period"><option value="7">7 days</option><option value="28" selected>28 days</option><option value="90">90 days</option><option value="365">A year</option></select><button>Show</button></form></header><p id="note" role="status"></p></main><div id="tip"></div>
+<main id="main"><header><h1>Mastermine: numbers</h1><form id="open"><input id="key" type="password" autocomplete="current-password" aria-label="Admin key" placeholder="Admin key" required><select id="days" aria-label="Period"><option value="7">7 days</option><option value="28" selected>28 days</option><option value="90">90 days</option><option value="365">A year</option></select><button>Show</button></form></header><p id="note" role="status"></p></main><div id="tip"></div>
 <script nonce="NONCE">
 const $ = (id) => document.getElementById(id), LEVELS = ['tutorial', 'easy', 'medium', 'hard', 'custom', 'mission', 'daily', 'challenge', 'race'];
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -104,7 +101,7 @@ function draw(data) {
   const visits = sum('visit'), started = sum('start'), done = sum('won') + sum('lost');
   const day = (k) => new Date(Date.parse(data.from) + k * 864e5).toISOString().slice(0, 10);
   const daily = Array.from({ length: data.days }, (_, k) => { const d = day(k), v = data.rows.reduce((n, r) => n + (r.what === 'visit' && r.day === d ? r.n : 0), 0); return { label: d, tick: k % Math.ceil(data.days / 7) === 0 ? d.slice(5) : '', value: v }; });
-  main.append(el('section', {}, el('dl', {}, ...[['Visits', num(visits)], ['Returning', visits ? Math.round((sum('visit', '-', 'back') / visits) * 100) + '%' : 'none'], ['Games started', num(started)], ['Won', done ? Math.round((sum('won') / done) * 100) + '%' : 'none'], ['Accounts', num(data.accounts)]].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))))));
+  main.append(el('section', {}, el('dl', {}, ...[['Visits', num(visits)], ['Returning', visits ? Math.round((sum('visit', '-', 'back') / visits) * 100) + '%' : 'none'], ['Games started', num(started)], ['Won', done ? Math.round((sum('won') / done) * 100) + '%' : 'none']].map(([k, v]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }))))));
   if (!visits && !started) { main.append(el('p', { className: 'empty', textContent: 'Nothing has been counted in this period.' })); return strike(main); }
   main.append(card('', 'Visits per day', 'One per browser per day, for players who share counts', columns(daily)));
 

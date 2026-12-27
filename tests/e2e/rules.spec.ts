@@ -5,7 +5,7 @@ import { app, dive, game, settle, visit } from './helpers';
 
 const quick = { motion: 'reduced', volume: 0 };
 const deal = async (page: Page, level = 'easy', first = 62) => {
-  await page.evaluate(([l, c]) => { const { session } = window.determine; session.free(l, 'block', 'classic'); session.primary(c); }, [level, first] as const);
+  await page.evaluate(([l, c]) => { const { session } = window.mastermine; session.free(l, 'block', 'classic'); session.primary(c); }, [level, first] as const);
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await settle(page);
 };
@@ -13,7 +13,7 @@ const deal = async (page: Page, level = 'easy', first = 62) => {
 const lit = (page: Page) => game<number>(page, (_g, s) => [...s.glT].filter((x: number) => x > 0).length);
 /** Flag mines and open safe cubes by the rules, up to a share of the block. */
 const work = (page: Page, upTo: number) => page.evaluate((upTo) => {
-  const { session: s } = window.determine, g = s.game;
+  const { session: s } = window.mastermine, g = s.game;
   for (const c of g.topo.cells) { if (g.over || g.progress >= upTo) break; if (!g.state[c]) (g.mines[c] ? s.secondary(c) : s.primary(c)); }
 }, upTo);
 const spent = (page: Page) => game<number>(page, (g, s) => g.topo.cells.filter((c: number, k: number) => g.state[c] === 1 && g.values[c] && s.snT[k] > 0 && g.topo.neighbors[c].every((n: number) => g.state[n])).length);
@@ -23,7 +23,7 @@ test('competitive: numbers are only numbers: nothing lights up and a click goes 
   await deal(page);
   // Somewhere a number is drawn right in front of a closed cube.
   const at = await page.evaluate(() => {
-    const { stage, session } = window.determine, g = session.game;
+    const { stage, session } = window.mastermine, g = session.game;
     for (const c of g.topo.cells) {
       if (g.state[c] !== 1 || !g.values[c] || !stage.reachable(c)) continue;
       const p = stage.project(c), hit = stage.pick((p.x / innerWidth) * 2 - 1, 1 - (p.y / innerHeight) * 2);
@@ -34,15 +34,15 @@ test('competitive: numbers are only numbers: nothing lights up and a click goes 
   expect(at).not.toBeNull();
   expect(await game(page, `(g) => g.state[${at!.hit}]` as never)).toBe(0);
   await page.mouse.move(at!.x, at!.y);
-  await expect.poll(() => page.evaluate(() => window.determine.stage.hovered)).toBe(at!.hit);
+  await expect.poll(() => page.evaluate(() => window.mastermine.stage.hovered)).toBe(at!.hit);
   expect(await lit(page)).toBe(1);
   await page.keyboard.press('z');
-  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(-1);
+  expect(await page.evaluate(() => window.mastermine.stage.focus)).toBe(-1);
   await page.mouse.click(at!.x, at!.y, { button: 'right' });
   expect(await game(page, `(g) => g.state[${at!.hit}]` as never)).toBe(2);
   // Not even by the rules behind the pointer.
   const before = await game<number>(page, (g) => g.progress);
-  await page.evaluate(() => { const { session: s } = window.determine, g = s.game; for (const c of g.topo.cells) if (g.state[c] === 1) { s.primary(c); s.secondary(c); } });
+  await page.evaluate(() => { const { session: s } = window.mastermine, g = s.game; for (const c of g.topo.cells) if (g.state[c] === 1) { s.primary(c); s.secondary(c); } });
   expect(await game<number>(page, (g) => g.progress)).toBe(before);
   expect(await app(page, 'minesLeft')).toBe(9);
 });
@@ -51,7 +51,7 @@ test('easy: a finished number opens the rest around it, goes away, and the time 
   const errors = await visit(page, { settings: quick });
   await deal(page, 'medium', 171);
   const opened = await page.evaluate(() => {
-    const { session: s } = window.determine, g = s.game, open = () => g.topo.cells.filter((c: number) => g.state[c] === 1);
+    const { session: s } = window.mastermine, g = s.game, open = () => g.topo.cells.filter((c: number) => g.state[c] === 1);
     for (const c of g.topo.cells) if (g.mines[c]) s.secondary(c);
     let n = 0;
     for (let again = true; again && !g.over;) {
@@ -67,7 +67,7 @@ test('easy: a finished number opens the rest around it, goes away, and the time 
   await expect(page.getByText('New best time')).toBeVisible();
   // Never sent to anybody as a time to beat, and kept apart from the competitive ones.
   await expect(page.getByRole('button', { name: 'Challenge a friend' })).toHaveCount(0);
-  expect(await page.evaluate(() => Object.keys(window.determine.app.own.value.entries))).toEqual(['medium block classic']);
+  expect(await page.evaluate(() => Object.keys(window.mastermine.app.log.value.entries))).toEqual(['medium block classic']);
   expect(errors).toEqual([]);
 });
 
@@ -88,24 +88,24 @@ test('competitive: no help whatever the settings say, and its own best times', a
   await expect(page.getByRole('button', { name: 'Hint' })).toHaveCount(0);
   await page.keyboard.press('h');
   expect(await app(page, 'hint')).toBeNull();
-  await page.evaluate(() => { const { session: s } = window.determine, g = s.game; for (const c of g.topo.cells) if (g.state[c] === 1) { s.primary(c); s.secondary(c); } });
+  await page.evaluate(() => { const { session: s } = window.mastermine, g = s.game; for (const c of g.topo.cells) if (g.state[c] === 1) { s.primary(c); s.secondary(c); } });
   expect(await app(page, 'minesLeft')).toBe(10);
   await work(page, 0.95);
   expect(await spent(page)).toBeGreaterThan(5);
   await work(page, 1);
   await expect(page.getByText('New best time')).toBeVisible();
-  const e = await page.evaluate(() => window.determine.app.own.value.entries);
+  const e = await page.evaluate(() => window.mastermine.app.log.value.entries);
   expect(Object.keys(e)).toEqual(['easy block classic strict']);
 
   // Losing is losing, also after a reload.
   await page.getByRole('button', { name: 'New board' }).last().click();
   await settle(page);
-  await page.evaluate(() => window.determine.session.primary(62));
+  await page.evaluate(() => window.mastermine.session.primary(62));
   await expect.poll(() => app(page, 'status')).toBe('playing');
-  await page.evaluate(() => { const s = window.determine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c])); });
+  await page.evaluate(() => { const s = window.mastermine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c])); });
   await expect(page.getByRole('button', { name: 'Show the mines' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
-  await page.evaluate(() => window.determine.session.rewind());
+  await page.evaluate(() => window.mastermine.session.rewind());
   expect(await app(page, 'status')).toBe('lost');
   await page.reload();
   await expect(page.getByRole('button', { name: /New game/ })).toBeVisible();
@@ -116,10 +116,10 @@ test('competitive: no help whatever the settings say, and its own best times', a
 
 test('dailies and challenges leave the help off', async ({ page }) => {
   await visit(page, { settings: quick });
-  await page.evaluate(() => window.determine.session.daily(true));
+  await page.evaluate(() => window.mastermine.session.daily(true));
   await expect.poll(() => app(page, 'status')).toBe('playing');
   expect(await app(page, 'aids')).toEqual({ numbers: false, chord: false });
-  await page.evaluate(() => { const { session: s } = window.determine; s.challenge({ spec: { shape: 'block', dims: [5, 5, 5], mines: 8, mode: 'classic', seed: 5, noGuess: true }, start: 3, seconds: 9, name: '' }); });
+  await page.evaluate(() => { const { session: s } = window.mastermine; s.challenge({ spec: { shape: 'block', dims: [5, 5, 5], mines: 8, mode: 'classic', seed: 5, noGuess: true }, start: 3, seconds: 9, name: '' }); });
   await expect.poll(() => app(page, 'status')).toBe('playing');
   expect(await app(page, 'aids')).toEqual({ numbers: false, chord: false });
   // Neither carries over into the next normal game.
@@ -133,12 +133,12 @@ test('a crack leads to the cube behind it, which shows its outline', async ({ pa
   await page.getByRole('radio', { name: /^Medium/ }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await settle(page);
-  const outline = () => page.evaluate(() => window.determine.stage.reticle.on);
+  const outline = () => page.evaluate(() => window.mastermine.stage.reticle.on);
   await page.mouse.move(640, 400);
   await page.waitForTimeout(80);
   expect(await outline()).toBe(false);
   const crack = await page.evaluate(() => {
-    const { stage } = window.determine, at = (x: number, y: number, blunt = false) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, blunt);
+    const { stage } = window.mastermine, at = (x: number, y: number, blunt = false) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, blunt);
     for (let y = 250; y < 600; y++) for (let x = 450; x < 850; x++) {
       const c = at(x, y), front = at(x, y, true);
       if (c >= 0 && c !== front && at(x + 1, y) === c && at(x, y + 1) === c) return { x, y, c, front };
@@ -148,9 +148,9 @@ test('a crack leads to the cube behind it, which shows its outline', async ({ pa
   expect(crack).not.toBeNull();
   await page.mouse.move(crack!.x, crack!.y);
   await expect.poll(outline).toBe(true);
-  const marks = () => page.evaluate(() => { const { reticle } = window.determine.stage; return { on: reticle.on, red: reticle.red, flag: reticle.ghost.visible }; });
+  const marks = () => page.evaluate(() => { const { reticle } = window.mastermine.stage; return { on: reticle.on, red: reticle.red, flag: reticle.ghost.visible }; });
   expect(await marks()).toEqual({ on: true, red: 0, flag: false });
-  expect(await page.evaluate(() => window.determine.stage.hovered)).toBe(crack!.c);
+  expect(await page.evaluate(() => window.mastermine.stage.hovered)).toBe(crack!.c);
   await page.mouse.click(crack!.x, crack!.y, { button: 'right' });
   expect(await game(page, (g) => g.topo.cells.filter((c: number) => g.state[c] === 2))).toEqual([crack!.c]);
   await expect.poll(marks).toEqual({ on: true, red: 1, flag: true });
@@ -163,7 +163,7 @@ test('only a cube that hardly shows gets marks', async ({ page }) => {
   await settle(page);
   // Boards are random, so turn until both are in view. One with its middle covered but a face in plain view, and one of which only a strip shows.
   const look = () => page.evaluate(() => {
-    const { stage, session } = window.determine, g = session.game, eye = stage.rig.camera.position, found: ({ x: number; y: number; c: number } | undefined)[] = [undefined, undefined];
+    const { stage, session } = window.mastermine, g = session.game, eye = stage.rig.camera.position, found: ({ x: number; y: number; c: number } | undefined)[] = [undefined, undefined];
     for (let y = 150; y < 650; y += 2) for (let x = 300; x < 1000; x += 2) {
       const pick = (x: number, y: number) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), c = pick(x, y);
       if (c < 0 || g.state[c] || pick(x + 1, y) !== c || pick(x, y + 1) !== c || document.elementFromPoint(x, y)?.id !== 'stage') continue;
@@ -175,11 +175,11 @@ test('only a cube that hardly shows gets marks', async ({ page }) => {
   });
   let [plain, strip] = await look();
   for (let k = 1; k < 8 && !(plain && strip); k++) {
-    await page.evaluate((k) => window.determine.stage.rig.face(k * 0.8, 0.5), k);
+    await page.evaluate((k) => window.mastermine.stage.rig.face(k * 0.8, 0.5), k);
     await settle(page);
     [plain, strip] = await look();
   }
-  const now = () => page.evaluate(() => { const { stage: s } = window.determine; return { cell: s.hovered, marks: s.reticle.on, lit: s.gl[s.slot[s.hovered]] > 0.5 }; });
+  const now = () => page.evaluate(() => { const { stage: s } = window.mastermine; return { cell: s.hovered, marks: s.reticle.on, lit: s.gl[s.slot[s.hovered]] > 0.5 }; });
   await page.mouse.move(plain!.x, plain!.y);
   await expect.poll(now).toEqual({ cell: plain!.c, marks: false, lit: true });
   await page.mouse.move(strip!.x, strip!.y);
@@ -189,14 +189,14 @@ test('only a cube that hardly shows gets marks', async ({ page }) => {
 test('numbers in front cover those behind, and none go missing', async ({ page }) => {
   await visit(page, { settings: quick });
   await dive(page, 'Hard');
-  await page.evaluate(() => window.determine.session.primary(555));
+  await page.evaluate(() => window.mastermine.session.primary(555));
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await settle(page);
   for (const yaw of [0.3, 1.4, 2.9]) {
-    await page.evaluate((y) => window.determine.stage.rig.face(y, 0.3), yaw);
+    await page.evaluate((y) => window.mastermine.stage.rig.face(y, 0.3), yaw);
     await settle(page);
     const r = await page.evaluate(() => {
-      const { stage: s, session } = window.determine, g = session.game, c = s.rig.camera.matrixWorld.elements;
+      const { stage: s, session } = window.mastermine, g = session.game, c = s.rig.camera.matrixWorld.elements;
       const p = s.numbers.geometry.getAttribute('iPos').array, n = s.numbers.geometry.instanceCount, deep = Array.from({ length: n }, (_, k) => p[k * 4] * c[8] + p[k * 4 + 1] * c[9] + p[k * 4 + 2] * c[10]);
       return { drawn: n, sorted: deep.every((d: number, k: number) => !k || d >= deep[k - 1]! - 1e-4), live: g.topo.cells.filter((x: number) => g.state[x] === 1 && g.values[x] && g.topo.neighbors[x].some((y: number) => !g.state[y])).length };
     });
@@ -208,21 +208,21 @@ test('numbers in front cover those behind, and none go missing', async ({ page }
 test('moving in leads through the cubes in front', async ({ page }) => {
   await visit(page, { settings: { ...quick, easy: false } });
   // Boards are random. Wanted is one whose middle still has a cube right in front.
-  const depth = () => page.evaluate(() => { const { stage: s } = window.determine, c = s.pick(0, 0); return c < 0 ? Infinity : s.place(s.slot[c], s.rig.camera.position.clone()).distanceTo(s.rig.camera.position) - s.rig.distance; });
+  const depth = () => page.evaluate(() => { const { stage: s } = window.mastermine, c = s.pick(0, 0); return c < 0 ? Infinity : s.place(s.slot[c], s.rig.camera.position.clone()).distanceTo(s.rig.camera.position) - s.rig.distance; });
   for (let k = 0; k < 12; k++) { await deal(page, 'hard', 555); await work(page, 0.3); await settle(page); if ((await depth()) < -5) break; }
-  const seen = () => page.evaluate(() => { const { stage } = window.determine; return { glass: stage.through.length, hit: stage.pick(0, 0) }; });
+  const seen = () => page.evaluate(() => { const { stage } = window.mastermine; return { glass: stage.through.length, hit: stage.pick(0, 0) }; });
   const far = await seen();
   // Away from the block, everything is solid.
   expect(far.glass).toBe(0);
   expect(far.hit).toBeGreaterThanOrEqual(0);
-  await page.evaluate(() => { const { stage } = window.determine; stage.rig.zoomBy(0.01); });
+  await page.evaluate(() => { const { stage } = window.mastermine; stage.rig.zoomBy(0.01); });
   await settle(page);
   const near = await seen();
   expect(near.glass).toBeGreaterThan(far.glass);
   expect(near.hit).not.toBe(far.hit);
   // What a click reaches is a cube that is still there to be seen.
   const [first, now, least] = await page.evaluate(([a, b]) => {
-    const { stage } = window.determine, { rig } = stage, away = (c: number) => { const p = stage.place(stage.slot[c], rig.camera.position.clone()).applyMatrix4(rig.camera.matrixWorldInverse); return -p.z; };
+    const { stage } = window.mastermine, { rig } = stage, away = (c: number) => { const p = stage.place(stage.slot[c], rig.camera.position.clone()).applyMatrix4(rig.camera.matrixWorldInverse); return -p.z; };
     return [away(a), b < 0 ? Infinity : away(b), rig.closest * 0.8];
   }, [far.hit, near.hit]);
   expect(first).toBeLessThan(least);
@@ -235,7 +235,7 @@ test('flags keep their size, and fade once nothing undecided is near them', asyn
   await work(page, 0.8);
   await settle(page);
   const { done, all, wrong } = await page.evaluate(() => {
-    const { stage, session } = window.determine, g = session.game, near = g.topo.neighbors;
+    const { stage, session } = window.mastermine, g = session.game, near = g.topo.neighbors;
     const flags = g.topo.cells.filter((c: number) => g.state[c] === 2), closed = (c: number) => g.state[c] === 0;
     // Done: no closed cube touches it, and none touches any number beside it.
     const done = (c: number) => !near[c].some((n: number) => closed(n) || (g.state[n] === 1 && g.values[n] && near[n].some(closed)));
@@ -246,7 +246,7 @@ test('flags keep their size, and fade once nothing undecided is near them', asyn
   expect(wrong).toEqual([]);
   // A faint flag lets clicks through to a closed cube, and can be taken away where there is none behind it.
   const seen = await page.evaluate(() => {
-    const { stage, session } = window.determine, g = session.game, out = { through: 0, blocked: 0, at: null as null | { x: number; y: number } };
+    const { stage, session } = window.mastermine, g = session.game, out = { through: 0, blocked: 0, at: null as null | { x: number; y: number } };
     for (const c of g.topo.cells) {
       if (g.state[c] !== 2 || !stage.done[stage.slot[c]]) continue;
       const p = stage.project(c), hit = stage.pick((p.x / innerWidth) * 2 - 1, 1 - (p.y / innerHeight) * 2);
@@ -269,7 +269,7 @@ test('a second click where a flag was just placed still means that flag', async 
   // Everything is open or flagged except one mine: flagging a mine far from it is done with at once.
   await deal(page, 'medium', 171);
   const at = await page.evaluate(() => {
-    const { stage, session } = window.determine, g = session.game, near = g.topo.neighbors, pick = (x: number, y: number) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
+    const { stage, session } = window.mastermine, g = session.game, near = g.topo.neighbors, pick = (x: number, y: number) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
     for (const c of g.topo.cells) if (!g.over && g.progress < 0.9 && !g.mines[c] && !g.state[c]) session.primary(c);
     const mines = g.topo.cells.filter((c: number) => g.mines[c]);
     for (const c of mines) {
@@ -285,7 +285,7 @@ test('a second click where a flag was just placed still means that flag', async 
   });
   expect(at).not.toBeNull();
   await page.waitForTimeout(450);
-  const state = () => page.evaluate((c) => { const { session, stage } = window.determine; return [session.game.state[c], session.game.progress, stage.done[stage.slot[c]]]; }, at!.c);
+  const state = () => page.evaluate((c) => { const { session, stage } = window.mastermine; return [session.game.state[c], session.game.progress, stage.done[stage.slot[c]]]; }, at!.c);
   const [, open] = await state();
   await page.mouse.click(at!.x, at!.y, { button: 'right' });
   await settle(page);

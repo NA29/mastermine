@@ -22,7 +22,7 @@ test('a double-click opens one cube, not the one behind it as well', async ({ pa
   await page.waitForTimeout(100);
   expect(await app(page, 'status')).not.toBe('lost');
   expect(await game(page, `(g) => g.state[${cell}]` as never)).toBe(1);
-  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(-1);
+  expect(await page.evaluate(() => window.mastermine.stage.focus)).toBe(-1);
 });
 
 test('after clicking a dock button, Space still acts on the pointed cube', async ({ page }) => {
@@ -63,7 +63,7 @@ test('a press that began on the old board does nothing to the new one', async ({
 test('two quick defuses leave the right numbers on screen', async ({ page }) => {
   await visit(page); await dive(page, 'Easy', 'Defuse'); await openFirst(page);
   const wrong = await page.evaluate(async () => {
-    const { session, stage } = window.determine, g = session.game;
+    const { session, stage } = window.mastermine, g = session.game;
     for (const m of g.topo.cells.filter((c: number) => g.mines[c]).slice(0, 5)) session.secondary(m);
     await new Promise((r) => setTimeout(r, 2500));
     return g.topo.cells.filter((c: number) => g.state[c] === 1 && stage.value[stage.slot[c]] !== g.values[c]).length;
@@ -77,7 +77,7 @@ test('a loss shows one mine, and only "Show the mines" gives the rest away', asy
   await page.mouse.click(at.x, at.y);
   expect(await app(page, 'status')).toBe('lost');
   await expect(page.getByRole('heading', { name: 'You hit a mine' })).toBeVisible({ timeout: 7000 });
-  const shownMines = () => page.evaluate(() => { const { stage } = window.determine; return stage.cells.filter((_: number, k: number) => stage.shown[k] === 3 || stage.shown[k] === 4).length; });
+  const shownMines = () => page.evaluate(() => { const { stage } = window.mastermine; return stage.cells.filter((_: number, k: number) => stage.shown[k] === 3 || stage.shown[k] === 4).length; });
   const few = await shownMines();
   expect(few).toBeLessThanOrEqual(1);
   await page.getByRole('button', { name: 'Show the mines' }).click();
@@ -104,9 +104,9 @@ test('two tabs add to the same stats instead of overwriting each other', async (
   await visit(page);
   const other = await context.newPage();
   await other.goto('/?test');
-  await other.waitForFunction(() => window.determine);
+  await other.waitForFunction(() => window.mastermine);
   const win = (p: P) => p.evaluate(async () => {
-    const s = window.determine.session;
+    const s = window.mastermine.session;
     s.free('easy', 'block', 'classic');
     s.primary(0);
     while (s.game.status === 'ready') await new Promise((r) => setTimeout(r, 30));
@@ -115,7 +115,7 @@ test('two tabs add to the same stats instead of overwriting each other', async (
   });
   expect(await win(page)).toBe('won');
   expect(await win(other)).toBe('won');
-  const total = await other.evaluate(() => Object.values(JSON.parse(localStorage['determine.log']).entries as Record<string, { won: number }>).reduce((n, e) => n + e.won, 0));
+  const total = await other.evaluate(() => Object.values(JSON.parse(localStorage['mastermine.log']).entries as Record<string, { won: number }>).reduce((n, e) => n + e.won, 0));
   expect(total).toBe(2);
 });
 
@@ -147,7 +147,7 @@ test('losing the graphics pauses play, and getting them back carries on', async 
 
 test('a swipe over the dock still turns the block', async ({ page }) => {
   await visit(page); await dive(page);
-  const yaw = () => page.evaluate(() => window.determine.stage.rig.yaw as number);
+  const yaw = () => page.evaluate(() => window.mastermine.stage.rig.yaw as number);
   const a = await yaw();
   const b = (await page.getByRole('button', { name: 'Hint' }).boundingBox())!;
   await page.evaluate(([x, y]) => { for (let k = 0; k < 8; k++) document.elementFromPoint(x!, y!)!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaX: -14, deltaY: 3 })); }, [b.x + 10, b.y + 10]);
@@ -160,13 +160,13 @@ test('one cube can never fill the screen', async ({ page }) => {
   await page.mouse.move(720, 450);
   for (let k = 0; k < 60; k++) await page.keyboard.press('+');
   await settle(page);
-  const d = await page.evaluate(() => { const s = window.determine.stage, a = s.project(62), b = s.project(63); return Math.hypot(a.x - b.x, a.y - b.y); });
+  const d = await page.evaluate(() => { const s = window.mastermine.stage, a = s.project(62), b = s.project(63); return Math.hypot(a.x - b.x, a.y - b.y); });
   expect(d).toBeLessThan(420);
 });
 
 test('a hint that can already be seen does not move the view', async ({ page }) => {
   await visit(page); await dive(page); await openFirst(page);
-  const pose = () => page.evaluate(() => { const r = window.determine.stage.rig; return [r.yaw, r.pitch] as [number, number]; });
+  const pose = () => page.evaluate(() => { const r = window.mastermine.stage.rig; return [r.yaw, r.pitch] as [number, number]; });
   await page.keyboard.press('h');
   await settle(page);
   const a = await pose();
@@ -187,9 +187,9 @@ test('what the lesson points at can be clicked from any side', async ({ page }) 
   await page.mouse.click(start.x, start.y);
   await expect(page.getByRole('heading', { name: 'Read a number' })).toBeVisible();
   for (let k = 0; k < 6; k++) {
-    await page.evaluate((k) => window.determine.stage.rig.face(k * 1.05, k % 2 ? 0.7 : -0.3), k);
+    await page.evaluate((k) => window.mastermine.stage.rig.face(k * 1.05, k % 2 ? 0.7 : -0.3), k);
     await settle(page);
-    const number = await page.evaluate(() => [...window.determine.stage.hintBecause][0] as number);
+    const number = await page.evaluate(() => [...window.mastermine.stage.hintBecause][0] as number);
     expect(await aim(page, number), `side ${k}`).not.toBeNull();
   }
 });
@@ -199,27 +199,27 @@ test('reduced motion: a loss throws nothing around', async ({ page }) => {
   const { at } = await aMine(page);
   await page.mouse.click(at.x, at.y);
   expect(await app(page, 'status')).toBe('lost');
-  expect(await page.evaluate(() => { const s = window.determine.stage; return [s.blast, s.particles.busy(s.time), s.flash]; })).toEqual([null, false, 0]);
+  expect(await page.evaluate(() => { const s = window.mastermine.stage; return [s.blast, s.particles.busy(s.time), s.flash]; })).toEqual([null, false, 0]);
   await expect(page.getByRole('button', { name: 'Take it back' })).toBeVisible();
 });
 
 test('everyone turns up for the photo in Defuse', async ({ page }) => {
   await visit(page); await dive(page, 'Easy', 'Defuse'); await openFirst(page);
-  await page.evaluate(async () => { const { session } = window.determine, g = session.game; for (const c of g.topo.cells) if (g.mines[c]) { session.secondary(c); await new Promise((r) => setTimeout(r, 60)); } });
+  await page.evaluate(async () => { const { session } = window.mastermine, g = session.game; for (const c of g.topo.cells) if (g.mines[c]) { session.secondary(c); await new Promise((r) => setTimeout(r, 60)); } });
   expect(await app(page, 'status')).toBe('won');
   await expect(page.getByRole('heading', { name: 'All clear' })).toBeVisible({ timeout: 8000 });
-  expect(await page.evaluate(() => { const s = window.determine.stage; return [s.photo.filter((p: number) => p === 1).length, s.shown.filter((x: number) => x === 0 || x === 2).length]; })).toEqual([10, 0]);
+  expect(await page.evaluate(() => { const s = window.mastermine.stage; return [s.photo.filter((p: number) => p === 1).length, s.shown.filter((x: number) => x === 0 || x === 2).length]; })).toEqual([10, 0]);
 });
 
 test('a click while the view turns by itself opens nothing', async ({ page }) => {
   await visit(page); await dive(page); await openFirst(page);
   const before = await state(page);
-  await page.evaluate(() => { const r = window.determine.stage.rig; r.face(r.yaw + 2, 0.5); });
+  await page.evaluate(() => { const r = window.mastermine.stage.rig; r.face(r.yaw + 2, 0.5); });
   await page.mouse.click(720, 450);
   expect(await state(page)).toBe(before);
   await settle(page);
   await page.mouse.move(724, 452);
-  expect(await page.evaluate(() => window.determine.stage.rig.turning)).toBe(false);
+  expect(await page.evaluate(() => window.mastermine.stage.rig.turning)).toBe(false);
 });
 
 test('no visible pixel of a number ever opens a cube', async ({ page }) => {
@@ -228,16 +228,16 @@ test('no visible pixel of a number ever opens a cube', async ({ page }) => {
   await visit(page, { settings: { theme: 'classic' } });
   let looked = 0;
   for (let round = 0; round < 6; round++) {
-    await page.evaluate((r) => { const s = window.determine.session; if (r % 2) s.free('easy', 'block', 'classic'); else s.mission(4); }, round);
-    await page.evaluate(() => { const s = window.determine.session; s.primary(s.game.topo.cells.at(-1)); });
+    await page.evaluate((r) => { const s = window.mastermine.session; if (r % 2) s.free('easy', 'block', 'classic'); else s.mission(4); }, round);
+    await page.evaluate(() => { const s = window.mastermine.session; s.primary(s.game.topo.cells.at(-1)); });
     await expect.poll(() => app(page, 'status')).toBe('playing');
     await settle(page);
-    await page.evaluate(() => window.determine.session.askHint());
+    await page.evaluate(() => window.mastermine.session.askHint());
     await settle(page);
     await page.waitForTimeout(400);
     const png = (await page.screenshot()).toString('base64');
     const wrong = await page.evaluate(async (png) => {
-      const { stage, session } = window.determine;
+      const { stage, session } = window.mastermine;
       const img = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))]));
       const c = new OffscreenCanvas(innerWidth, innerHeight).getContext('2d')!;
       c.drawImage(img, 0, 0, innerWidth, innerHeight);
@@ -272,7 +272,7 @@ test('in the lesson only the highlighted number counts', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Read a number' })).toBeVisible();
   await settle(page);
   const other = await game<number>(page, (g, s) => g.topo.cells.find((c: number) => g.state[c] === 1 && g.values[c] && !s.hintBecause.has(c)));
-  await page.evaluate((c) => window.determine.session.primary(c), other);
+  await page.evaluate((c) => window.mastermine.session.primary(c), other);
   await expect(page.getByText('Click the highlighted number.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Read a number' })).toBeVisible();
 });
@@ -280,7 +280,7 @@ test('in the lesson only the highlighted number counts', async ({ page }) => {
 test('opening a cube the hint calls a mine flags it instead', async ({ page }) => {
   await visit(page); await dive(page); await openFirst(page);
   const cell = await page.evaluate(async () => {
-    const { session, app } = window.determine, g = session.game;
+    const { session, app } = window.mastermine, g = session.game;
     for (let k = 0; k < 60 && !g.over; k++) {
       session.askHint();
       const h = app.hint.value;
@@ -296,7 +296,7 @@ test('opening a cube the hint calls a mine flags it instead', async ({ page }) =
 });
 
 const undo = (page: P) => page.getByRole('button', { name: 'Undo' });
-const slot = (page: P, key = 'run') => page.evaluate((k) => JSON.parse(localStorage.getItem('determine.' + k) ?? 'null'), key);
+const slot = (page: P, key = 'run') => page.evaluate((k) => JSON.parse(localStorage.getItem('mastermine.' + k) ?? 'null'), key);
 
 test('a double-click on the face, a held N and other messages all leave Undo in place', async ({ page }) => {
   await visit(page); await dive(page); await openFirst(page);
@@ -318,7 +318,7 @@ test('starting something else from the title does not lose the game under Contin
   await visit(page); await dive(page); await openFirst(page);
   const before = await state(page);
   await page.reload();
-  await page.evaluate(() => window.determine.session.mission(1));
+  await page.evaluate(() => window.mastermine.session.mission(1));
   await undo(page).click();
   expect(await state(page)).toBe(before);
 });
@@ -330,7 +330,7 @@ for (const [name, key, value] of [
   ['a last block without sizes', 'last', { level: 'custom', shape: 'block', dims: 7, mines: 'x' }],
   ['a level called toString', 'last', { level: 'toString', shape: 'block', dims: [5, 5, 5], mines: 3 }],
 ] as const) test(`${name} in storage does not blank the page`, async ({ page }) => {
-  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); localStorage.setItem('determine.' + k, v!); } }, [key, JSON.stringify(value)]);
+  await page.addInitScript(([k, v]) => { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); localStorage.setItem('mastermine.' + k, v!); } }, [key, JSON.stringify(value)]);
   await page.goto('/?test');
   await page.getByRole('button', { name: /New game/ }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
@@ -338,12 +338,12 @@ for (const [name, key, value] of [
 
 test('no custom block needs a guess: mines give way, and a block that cannot work is not offered', async ({ page }) => {
   await visit(page);
-  await page.evaluate(() => window.determine.session.free('custom', 'wave', 'classic', { dims: [4, 4, 12], mines: 19 }));
-  await page.evaluate(() => { const s = window.determine.session; s.primary(s.game.topo.cells[40]); });
+  await page.evaluate(() => window.mastermine.session.free('custom', 'wave', 'classic', { dims: [4, 4, 12], mines: 19 }));
+  await page.evaluate(() => { const s = window.mastermine.session; s.primary(s.game.topo.cells[40]); });
   await expect(page.getByText(/^Took out \d+ mines, so you never have to guess/)).toBeVisible();
   expect(await game(page, (g) => g.proven)).toBe(true);
   expect(await game<boolean>(page, (g) => g.spec.mines === g.mines.reduce((a: number, b: number) => a + b, 0))).toBe(true);
-  await page.evaluate(() => { localStorage.setItem('determine.last', JSON.stringify({ level: 'custom', shape: 'diamond', mode: 'classic', dims: [4, 4, 4], mines: 1 })); window.determine.app.panel.value = 'new'; });
+  await page.evaluate(() => { localStorage.setItem('mastermine.last', JSON.stringify({ level: 'custom', shape: 'diamond', mode: 'classic', dims: [4, 4, 4], mines: 1 })); window.mastermine.app.panel.value = 'new'; });
   await expect(page.getByText('Too small to solve. Make it bigger.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled();
 });
@@ -353,7 +353,7 @@ test('closing an old tab does not undo what a newer one saved', async ({ page, c
   const newer = await context.newPage();
   await newer.goto('/?test');
   await newer.getByRole('button', { name: /Continue/ }).click();
-  await newer.evaluate(() => { const s = window.determine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c])); });
+  await newer.evaluate(() => { const s = window.mastermine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c])); });
   const kept = await state(newer);
   await page.evaluate(() => dispatchEvent(new Event('pagehide')));
   expect(JSON.stringify((await slot(page)).game)).toBe(kept);
@@ -367,14 +367,14 @@ test('a loss can still be taken back after a reload, until the player moves on',
   await page.reload();
   await page.getByRole('button', { name: /Continue/ }).click();
   expect(await state(page)).toBe(before);
-  await page.evaluate(() => { const s = window.determine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c])); });
+  await page.evaluate(() => { const s = window.mastermine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c])); });
   await page.getByRole('button', { name: 'Show the mines' }).click();
   expect(await slot(page)).toBeNull();
 });
 
 test('numbers keep their size whatever is pointed at, hinted or in front of them', async ({ page }) => {
   await visit(page); await dive(page); await openFirst(page);
-  const sizes = () => page.evaluate(() => { const s = window.determine.stage; return [...new Set([...s.snT].filter((x: number) => x > 0))]; });
+  const sizes = () => page.evaluate(() => { const s = window.mastermine.stage; return [...new Set([...s.snT].filter((x: number) => x > 0))]; });
   expect(await sizes()).toEqual([1]);
   for (const [x, y] of [[700, 430], [740, 470], [720, 450]] as const) { await page.mouse.move(x, y); await page.waitForTimeout(60); expect(await sizes()).toEqual([1]); }
   await page.keyboard.press('h');
@@ -384,7 +384,7 @@ test('numbers keep their size whatever is pointed at, hinted or in front of them
 test('a cube that has just popped back cannot be opened, flagged or defused by a late click', async ({ page }) => {
   await visit(page); await dive(page); await openFirst(page);
   const r = await page.evaluate(async () => {
-    const { session: s, stage } = window.determine, g = s.game;
+    const { session: s, stage } = window.mastermine, g = s.game;
     const near = g.topo.cells.find((c: number) => g.state[c] === 1 && g.values[c] && stage.reachable(c));
     const away = g.topo.cells.find((c: number) => !g.state[c] && !g.mines[c] && !g.topo.neighbors[near].includes(c));
     stage.setFocus(near); stage.setFocus(-1);
@@ -401,7 +401,7 @@ test('a hint opening or closing never shifts where clicks land, not even for one
   await page.setViewportSize({ width: 390, height: 844 });
   await visit(page); await dive(page);
   const moved = await page.evaluate(async () => {
-    const { session, stage } = window.determine;
+    const { session, stage } = window.mastermine;
     session.primary(session.game.topo.cells.at(-1));
     await new Promise((r) => setTimeout(r, 1500));
     const c = session.game.topo.cells[0], at = () => stage.project(c), before = at();
@@ -416,7 +416,7 @@ test('a hint opening or closing never shifts where clicks land, not even for one
 for (const mode of ['classic', 'sweep'] as const) test(`${mode}: what was aimed at is what gets clicked, however quickly`, async ({ page }) => {
   await visit(page);
   const r = await page.evaluate(async (mode) => {
-    const { session: s, stage, app } = window.determine, wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
+    const { session: s, stage, app } = window.mastermine, wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
     const pick = (x: number, y: number) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
     const aim = (c: number) => {
       const q = stage.project(c);

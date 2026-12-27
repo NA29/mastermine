@@ -12,18 +12,18 @@ test('the lesson teaches, step by step, to the end', async ({ page }) => {
   const click = async (c: number, button: 'left' | 'right' = 'left') => { await settle(page); const at = await find(page, c); expect(at).not.toBeNull(); await page.mouse.click(at!.x, at!.y, { button }); };
   await click(63);
   await title('Read a number');
-  const n = await page.evaluate(() => [...window.determine.stage.hintBecause][0]);
+  const n = await page.evaluate(() => [...window.mastermine.stage.hintBecause][0]);
   await click(n);
   await title('Flag the mine');
   // Get it wrong first: the lesson has to pick up where it was.
-  const mine = await page.evaluate(() => [...window.determine.stage.hintCells][0]);
+  const mine = await page.evaluate(() => [...window.mastermine.stage.hintCells][0]);
   await click(mine);
   await page.getByRole('button', { name: 'Take it back' }).click();
   await title('Flag the mine');
-  expect(await page.evaluate(() => [...window.determine.stage.hintCells])).toEqual([mine]);
+  expect(await page.evaluate(() => [...window.mastermine.stage.hintCells])).toEqual([mine]);
   await click(mine, 'right');
   await title('Open the rest');
-  const rest = () => page.evaluate(() => [...window.determine.stage.hintCells] as number[]);
+  const rest = () => page.evaluate(() => [...window.mastermine.stage.hintCells] as number[]);
   for (let k = 0; k < 9 && (await page.getByRole('heading', { name: 'Open the rest' }).count()); k++) await click((await rest())[0]!);
   await title('Finish the block');
   expect(await app(page, 'status')).toBe('playing');
@@ -109,17 +109,17 @@ test('winning a mission earns flags and unlocks the next', async ({ page }) => {
   await expect(page.getByRole('button', { name: '3. Locked', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: /Four cubed/ }).click();
   await settle(page);
-  await page.evaluate(() => window.determine.session.primary(0));
+  await page.evaluate(() => window.mastermine.session.primary(0));
   await expect.poll(() => app(page, 'status')).toBe('playing');
   // Leave one cube for a real click.
-  await page.evaluate(() => { const s = window.determine.session, g = s.game; for (const c of g.topo.cells) if (!g.mines[c] && !g.state[c] && g.safeRemaining > 1) s.primary(c); });
+  await page.evaluate(() => { const s = window.mastermine.session, g = s.game; for (const c of g.topo.cells) if (!g.mines[c] && !g.state[c] && g.safeRemaining > 1) s.primary(c); });
   await settle(page);
   const last = await game(page, (g) => g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c]));
   if (last !== undefined) { const at = (await aim(page, last)) ?? (await find(page, last)); await page.mouse.click(at!.x, at!.y); }
   await expect(page.getByRole('img', { name: '3 of 3 flags' })).toBeVisible({ timeout: 6000 });
   await page.getByRole('button', { name: /Next: Slab/ }).click();
   await expect(page.getByText('2. Slab')).toBeVisible();
-  expect(await page.evaluate(() => window.determine.app.missionUnlocked(3))).toBe(true);
+  expect(await page.evaluate(() => window.mastermine.app.missionUnlocked(3))).toBe(true);
 });
 
 test('works offline after one visit', async ({ page, context }) => {
@@ -128,7 +128,7 @@ test('works offline after one visit', async ({ page, context }) => {
   await page.waitForFunction(async () => (await caches.keys()).length > 0 && (await (await caches.open((await caches.keys())[0]!)).keys()).length > 5);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Determine' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mastermine' })).toBeVisible();
   await dive(page);
   await page.mouse.click(720, 450);
   await expect.poll(() => app(page, 'status')).toBe('playing');

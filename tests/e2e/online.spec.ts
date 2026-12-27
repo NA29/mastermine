@@ -4,7 +4,7 @@ import { app, game, visit } from './helpers';
 const API = 'http://localhost:4210';
 /** Open every safe cube that is left, one move at a time, at a pace a person could manage. */
 const clear = (page: Page, pause = 0, upTo = 1) => page.evaluate(async ([pause, upTo]) => {
-  const s = window.determine.session, g = s.game;
+  const s = window.mastermine.session, g = s.game;
   for (const c of g.topo.cells) {
     if (g.over || g.progress >= upTo!) break;
     if (g.mines[c] || g.state[c]) continue;
@@ -13,11 +13,11 @@ const clear = (page: Page, pause = 0, upTo = 1) => page.evaluate(async ([pause, 
   }
 }, [pause, upTo]);
 const start = async (page: Page, level = 'easy', shape = 'block', mode = 'classic') => {
-  await page.evaluate(([l, s, m]) => { const { session } = window.determine; session.free(l, s, m); session.primary(session.game.topo.cells[3]); }, [level, shape, mode]);
+  await page.evaluate(([l, s, m]) => { const { session } = window.mastermine; session.free(l, s, m); session.primary(session.game.topo.cells[3]); }, [level, shape, mode]);
   await expect.poll(() => app(page, 'status')).toBe('playing');
 };
-const blowUp = (page: Page) => page.evaluate(() => { const s = window.determine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c] && !g.state[c])); });
-const mines = (page: Page) => page.evaluate(() => window.determine.session.game.topo.cells.filter((c: number) => window.determine.session.game.mines[c]).join());
+const blowUp = (page: Page) => page.evaluate(() => { const s = window.mastermine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c] && !g.state[c])); });
+const mines = (page: Page) => page.evaluate(() => window.mastermine.session.game.topo.cells.filter((c: number) => window.mastermine.session.game.mines[c]).join());
 const fresh = async (browser: Browser, seed: Record<string, unknown> = {}) => {
   const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] }), page = await c.newPage();
   const errors = await visit(page, seed);
@@ -50,7 +50,7 @@ test('a challenge link carries the exact board and the time to beat', async ({ b
   await expect(b.page.getByText(/You won by|slower than theirs|Exactly the same/)).toBeVisible();
   await expect(b.page.getByRole('button', { name: 'Send it back' })).toBeVisible();
   // It cannot leave a personal best: it was somebody else's board.
-  expect(await b.page.evaluate(() => window.determine.app.own.value.entries.challenge.best)).toBeNull();
+  expect(await b.page.evaluate(() => window.mastermine.app.log.value.entries.challenge.best)).toBeNull();
 
   await b.page.evaluate(() => { location.hash = '#beat=999~0~5-5-5~10~c~1~5~3~1e~'; });
   await expect(b.page.getByText(/older version of the game/)).toBeVisible();
@@ -82,27 +82,29 @@ test('pace, efficiency and something new to wear', async ({ page }) => {
   await clear(page);
   await expect(page.getByText('New best time')).toBeVisible();
   await expect(page.locator('.sums')).toHaveText(/Fewest, no flags\d+Moves\d+Efficiency\d+%Speed[\d.]+\/s/);
-  const own = await page.evaluate(() => window.determine.app.own.value.entries['easy block classic']);
+  const own = await page.evaluate(() => window.mastermine.app.log.value.entries['easy block classic']);
   expect(own).toMatchObject({ played: 5, won: 5 });
   expect(own.pace).toHaveLength(20);
   expect(own.best).toBeLessThan(130);
   await page.getByText('New in Settings: Crate').getByRole('button', { name: 'Use it' }).click();
   await expect.poll(() => app(page, 'cubeId')).toBe('crate');
-  await page.evaluate(() => { window.determine.app.panel.value = 'settings'; });
+  await page.evaluate(() => { window.mastermine.app.panel.value = 'settings'; });
   await expect(page.getByRole('radio', { name: 'Crate' })).toBeChecked();
   await expect(page.getByRole('radio', { name: /Steel/ })).toBeDisabled();
   await expect(page.getByRole('radio', { name: /Paper.*Clear 8 missions/ })).toBeDisabled();
   // Asking for something that was never earned gets the default.
-  await page.evaluate(() => window.determine.app.set('theme', 'radar'));
+  await page.evaluate(() => window.mastermine.app.set('theme', 'radar'));
   expect(await app(page, 'themeId')).not.toBe('radar');
   expect(errors).toEqual([]);
 });
 
 test('the daily ranks one honest try', async ({ page }) => {
+  // Played at a pace the server believes. Sunday's board is the biggest and takes the longest.
+  test.setTimeout(120_000);
   await visit(page, { settings: quick });
   await page.getByRole('button', { name: /Daily/ }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).last().click();
-  await expect.poll(() => page.evaluate(() => window.determine.app.run.value.ticket)).toMatch(/^[0-9a-f]{32}$/);
+  await expect.poll(() => page.evaluate(() => window.mastermine.app.run.value.ticket)).toMatch(/^[0-9a-f]{32}$/);
   // The receipt has to survive a reload.
   await clear(page, 90, 0.3);
   await page.reload();
@@ -113,9 +115,9 @@ test('the daily ranks one honest try', async ({ page }) => {
   await page.getByRole('button', { name: 'Leaderboard' }).click();
   const box = page.getByRole('textbox', { name: 'Name on the leaderboard' }), mine = page.locator('.ranks [data-you=true]');
   // Shortcuts stay out of the way of typing.
-  const loud = await page.evaluate(() => window.determine.app.settings.value.volume);
+  const loud = await page.evaluate(() => window.mastermine.app.settings.value.volume);
   await box.click(); await page.keyboard.type('mnfh');
-  expect(await page.evaluate(() => window.determine.app.settings.value.volume)).toBe(loud);
+  expect(await page.evaluate(() => window.mastermine.app.settings.value.volume)).toBe(loud);
   await expect(box).toHaveValue('mnfh');
   await box.fill('Hitler'); await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Please pick another name.')).toBeVisible();
@@ -136,7 +138,7 @@ test('the daily refuses made-up results', async ({ page, request }) => {
   await visit(page, { settings: quick });
   // A correct solution, taken from a game played out of the server's sight.
   const { day, steps, chorded } = await page.evaluate(async () => {
-    const { session: s, app } = window.determine;
+    const { session: s, app } = window.mastermine;
     await fetch('about:blank').catch(() => {});
     // On a slow machine time passes between any two looks at the clock.
     const real = Date.now; let late = 0;
@@ -193,7 +195,7 @@ test('with no server everything else still works', async ({ page }) => {
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await clear(page);
   await expect(page.getByText('You were offline, so this one is not on the leaderboard.')).toBeVisible();
-  await page.evaluate(() => { window.determine.app.panel.value = 'race'; });
+  await page.evaluate(() => { window.mastermine.app.panel.value = 'race'; });
   await page.getByRole('button', { name: 'Start a race' }).click();
   await expect(page.getByRole('alert')).toHaveText(/This needs a connection/);
   expect(errors).toEqual([]);
@@ -224,29 +226,29 @@ test('a race: same mines, a costly mistake, a dropped line, one winner, another 
   expect(await app(a.page, 'hint')).toBeNull();
 
   // Bo hits a mine: ten seconds out, then the move is taken back.
-  const before = await b.page.evaluate(() => window.determine.session.game.progress);
+  const before = await b.page.evaluate(() => window.mastermine.session.game.progress);
   await blowUp(b.page);
   await expect(b.page.getByText('Mine. Ten seconds.')).toBeVisible();
-  const cell = await b.page.evaluate(() => { const s = window.determine.session, g = s.game, c = g.topo.cells.find((x: number) => !g.mines[x] && !g.state[x]); s.primary(c); return c; });
-  expect(await b.page.evaluate((c) => window.determine.session.game.state[c], cell)).toBe(0);
+  const cell = await b.page.evaluate(() => { const s = window.mastermine.session, g = s.game, c = g.topo.cells.find((x: number) => !g.mines[x] && !g.state[x]); s.primary(c); return c; });
+  expect(await b.page.evaluate((c) => window.mastermine.session.game.state[c], cell)).toBe(0);
 
   // Ana's bar moves on Bo's screen.
   await clear(a.page, 30, 0.7);
-  await expect.poll(() => b.page.evaluate(() => window.determine.race.room.value.players[0].progress)).toBeGreaterThan(0.6);
+  await expect.poll(() => b.page.evaluate(() => window.mastermine.race.room.value.players[0].progress)).toBeGreaterThan(0.6);
   await expect(b.page.getByText('Mine. Ten seconds.')).toHaveCount(0, { timeout: 12_000 });
-  expect(await b.page.evaluate(() => window.determine.session.game.progress)).toBe(before);
+  expect(await b.page.evaluate(() => window.mastermine.session.game.progress)).toBe(before);
 
   // The line drops and Bo plays on. The moves made meanwhile arrive once it is back.
   cut();
   await expect(b.page.getByText('Connection lost. Trying again...')).toBeVisible();
   await clear(b.page, 0, 0.6);
   await expect(b.page.getByText('Connection lost. Trying again...')).toHaveCount(0);
-  const p = await b.page.evaluate(() => window.determine.session.game.progress);
-  await expect.poll(() => a.page.evaluate(() => window.determine.race.room.value.players[1].progress)).toBeCloseTo(p, 5);
+  const p = await b.page.evaluate(() => window.mastermine.session.game.progress);
+  await expect.poll(() => a.page.evaluate(() => window.mastermine.race.room.value.players[1].progress)).toBeCloseTo(p, 5);
 
   // A reload walks straight back in, with everything done so far.
   await a.page.goto(a.page.url().replace('?test', '?test=2'));
-  await expect.poll(() => a.page.evaluate(() => window.determine.session.game.progress), { timeout: 9000 }).toBeGreaterThan(0.6);
+  await expect.poll(() => a.page.evaluate(() => window.mastermine.session.game.progress), { timeout: 9000 }).toBeGreaterThan(0.6);
   await clear(a.page);
   await expect(a.page.getByRole('heading', { name: 'You won the race' })).toBeVisible();
   await expect(a.page.getByRole('button', { name: 'Race again' })).toBeDisabled();
@@ -269,57 +271,6 @@ test('a room that never was', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Join' })).toBeDisabled();
 });
 
-test('a passkey carries progress to a second device, and forgetting reaches both', async ({ browser }) => {
-  const authenticator = async (page: Page) => {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('WebAuthn.enable');
-    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-    return { cdp, authenticatorId };
-  };
-  const e = (n: number, best: number) => ({ 'easy block classic': { played: n, won: n, best, streak: 1, bestStreak: 1 } });
-  // From Settings, which a new device has before it has any stats.
-  const stats = async (p: Page) => { await p.evaluate(() => { window.determine.app.panel.value = 'settings'; }); await p.getByRole('button', { name: 'Keep your progress' }).click(); };
-  const a = await fresh(browser, { settings: { ...quick, nick: 'Ana' }, log: { entries: e(3, 50), stars: { 1: 3 } } });
-  const keyA = await authenticator(a.page);
-  await stats(a.page);
-  await a.page.getByRole('button', { name: 'Create a passkey' }).click();
-  await expect(a.page.getByText(/^Signed in\. Your progress/)).toBeVisible();
-  await expect(a.page.getByText(/Last synced/)).toBeVisible();
-
-  const b = await fresh(browser, { settings: quick, log: { entries: e(4, 40), stars: { 2: 1 } } });
-  const keyB = await authenticator(b.page);
-  const { credentials } = await keyA.cdp.send('WebAuthn.getCredentials', { authenticatorId: keyA.authenticatorId });
-  await keyB.cdp.send('WebAuthn.addCredential', { authenticatorId: keyB.authenticatorId, credential: credentials[0]! });
-  await stats(b.page);
-  await b.page.getByRole('button', { name: 'I have one' }).click();
-  await expect.poll(() => b.page.evaluate(() => window.determine.app.log.value.entries['easy block classic'])).toMatchObject({ played: 7, best: 40 });
-  expect(await b.page.evaluate(() => window.determine.app.settings.value.nick)).toBe('Ana');
-  // Each device still holds only its own.
-  expect(await b.page.evaluate(() => window.determine.app.own.value.entries['easy block classic'].played)).toBe(4);
-
-  await a.page.reload();
-  await expect.poll(() => a.page.evaluate(() => window.determine.app.log.value.entries['easy block classic'].played)).toBe(7);
-  expect(await a.page.evaluate(() => Object.keys(window.determine.app.log.value.stars).length)).toBe(2);
-
-  // Erased on one, erased on both, even though the other still had its own copy.
-  await b.page.evaluate(() => { window.determine.app.panel.value = 'stats'; });
-  await b.page.getByRole('button', { name: 'Erase stats' }).click();
-  await b.page.getByRole('button', { name: 'Tap again to erase everything' }).click();
-  await expect(b.page.getByText('Nothing yet.')).toBeVisible();
-  await a.page.reload();
-  await expect.poll(() => a.page.evaluate(() => Object.keys(window.determine.app.log.value.entries).length)).toBe(0);
-
-  await stats(a.page);
-  await a.page.getByRole('button', { name: 'Delete my account' }).click();
-  await a.page.getByRole('button', { name: 'Tap again to delete it' }).click();
-  await expect(a.page.getByRole('button', { name: 'Create a passkey' })).toBeVisible();
-  expect((await b.page.request.get('/api/me')).status()).toBe(401);
-  // The other device finds out by itself.
-  await b.page.reload();
-  await stats(b.page);
-  await expect(b.page.getByRole('button', { name: 'Create a passkey' })).toBeVisible();
-});
-
 test('counts say what was played, never by whom, and stop when told to', async ({ page, request }) => {
   const sent: any[] = [];
   await page.route('**/api/pulse', async (r) => { sent.push(r.request().postDataJSON()); await r.continue(); });
@@ -338,14 +289,21 @@ test('counts say what was played, never by whom, and stop when told to', async (
   await expect.poll(() => sent.flatMap((s) => s.games.map((g: any) => g.what))).toEqual(['start', 'left', 'back', 'won']);
   expect(JSON.stringify(sent)).not.toMatch(/[0-9a-f]{16}/);
   await hide(false);
-  await page.evaluate(() => window.determine.app.set('share', false));
+  await page.evaluate(() => window.mastermine.app.set('share', false));
   const n = sent.length;
   await start(page);
   await hide(true);
   await page.waitForTimeout(400);
   expect(sent.length).toBe(n);
 
-  // The owner's page.
+  // The owner's page, and the numbers behind it.
+  const total = async (what: string) => {
+    const r = await request.post('/api/admin/stats', { headers: { origin: API, 'x-admin-key': 'test-key-for-tests' }, data: { days: 1 } });
+    return ((await r.json()).rows as { what: string; level: string; n: number }[]).filter((x) => x.what === what && x.level === 'mission').reduce((n, x) => n + x.n, 0);
+  };
+  const before = await total('won'), one = { games: [{ what: 'won', level: 'mission', tenth: 0 }, { what: 'won', level: 'mission', tenth: 0 }] };
+  for (let k = 0; k < 2; k++) expect((await request.post('/api/pulse', { headers: { origin: API }, data: one })).ok()).toBe(true);
+  expect(await total('won')).toBe(before + 4);
   const bad = await request.post('/api/admin/stats', { headers: { origin: API, 'x-admin-key': 'guess' }, data: {} });
   expect(bad.status()).toBe(401);
   await page.goto('/admin');
@@ -365,6 +323,6 @@ test('do not track means not counted', async ({ browser }) => {
   await page.evaluate(() => { dispatchEvent(new Event('pagehide')); });
   await page.waitForTimeout(3500);
   expect(sent).toBe(0);
-  await page.evaluate(() => { window.determine.app.panel.value = 'privacy'; });
+  await page.evaluate(() => { window.mastermine.app.panel.value = 'privacy'; });
   await expect(page.getByText('Help improve the game')).toHaveCount(0);
 });

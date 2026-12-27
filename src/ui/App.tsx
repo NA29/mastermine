@@ -27,14 +27,14 @@ class Net extends Component<{ children: ComponentChildren }, { down: boolean }> 
   override componentDidCatch(e: unknown) {
     console.error(e);
     let again = true;
-    try { again = !!sessionStorage.getItem('determine.net'); sessionStorage.setItem('determine.net', '1'); } catch { /* no storage, so nothing saved to blame */ }
+    try { again = !!sessionStorage.getItem('mastermine.net'); sessionStorage.setItem('mastermine.net', '1'); } catch { /* no storage, so nothing saved to blame */ }
     if (again) return this.setState({ down: true });
     for (const k of ['run', 'run-daily', 'last', 'settings']) write(k, null);
     location.reload();
   }
   override render() {
     if (!this.state.down) return this.props.children;
-    return <main class="notice"><Wordmark /><p>{t('broke')}</p><button class="key lead" onClick={() => { try { sessionStorage.removeItem('determine.net'); } catch { /* fine */ } location.reload(); }}>{t('reload')}</button></main>;
+    return <main class="notice"><Wordmark /><p>{t('broke')}</p><button class="key lead" onClick={() => { try { sessionStorage.removeItem('mastermine.net'); } catch { /* fine */ } location.reload(); }}>{t('reload')}</button></main>;
   }
 }
 

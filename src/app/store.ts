@@ -28,8 +28,6 @@ export interface Entry {
   thrift?: number;
   /** Seconds the best win took to reach every twentieth of the block. */
   pace?: number[];
-  /** When it was last played. */
-  at?: number;
 }
 export interface Log {
   entries: Record<string, Entry>;
@@ -68,7 +66,7 @@ export interface SavedRun {
 }
 export interface LastGame { level: string; shape: string; mode: string; dims: [number, number, number]; mines: number }
 
-const PREFIX = 'determine.';
+const PREFIX = 'mastermine.';
 
 /** Storage can be missing, full or hold anything. None of that may stop the game. */
 export function read<T extends object>(key: string, fallback: T): T {
@@ -123,8 +121,6 @@ export function isBlockKey(k: unknown): k is string {
 
 /** Storage may have been edited, truncated or written by another version. Keep only what makes sense. */
 export const readLog = () => cleanLog(readRaw('log'));
-/** The logs of the player's other devices, as last heard from the server. */
-export const readOthers = (): Log[] => { const v: unknown = readRaw('others'); return Array.isArray(v) ? v.slice(0, 20).map(cleanLog) : []; };
 export function cleanLog(v: unknown): Log {
   const out = structuredClone(EMPTY_LOG);
   if (!isObject(v)) return out;
@@ -134,7 +130,7 @@ export function cleanLog(v: unknown): Log {
       if (isObject(e) && [e.played, e.won, e.streak, e.bestStreak].every(isCount) && (e.best === null || isCount(e.best))) {
         const { played, won, best, streak, bestStreak } = e as unknown as Entry;
         const x: Entry = { played, won, best, streak, bestStreak };
-        for (const f of ['speed', 'thrift', 'at'] as const) if (isCount(e[f])) x[f] = e[f];
+        for (const f of ['speed', 'thrift'] as const) if (isCount(e[f])) x[f] = e[f];
         if (Array.isArray(e.pace) && e.pace.length === 20 && e.pace.every(isCount)) x.pace = e.pace;
         out.entries[k] = x;
       }

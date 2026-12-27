@@ -7,7 +7,7 @@ server or no connection every single-player feature still works, and the online 
 |---|---|---|
 | Daily leaderboard | one Durable Object per day | replaying a game takes more than the 10 ms an ordinary free request may use |
 | Races | one Durable Object per room | players of one room must meet in one place |
-| Accounts, synced progress, anonymous counts | D1 | small tables, queried across players |
+| Anonymous counts | one Durable Object for all of them | a small table of totals, read by `/admin` |
 
 ## Rules
 
@@ -27,15 +27,14 @@ ranked as "No name". A day's board is deleted after 60 days.
 The server applies every move itself and decides who finished when. Whoever loses their connection has 25 seconds to
 come back. A room closes after 20 idle minutes.
 
-**Accounts** are passkeys: no email, no password, nothing to leak. Every device uploads only its own log. The game adds
-them up, so two devices can never overwrite each other.
+**Progress** stays in the player's browser. There are no accounts, and no database beside the Durable Objects above.
 
 **Anonymous counts** are counters, not events: "Tuesday, medium block, touch: 14 started, 6 won". No identifier, no
 address, no cookie. Off with one switch, and off by itself when the browser asks not to be tracked.
 
 ## Running it
 
-`npm run preview` builds nothing; it serves `dist` with the whole server and a local database on http://localhost:4199.
+`npm run preview` builds nothing; it serves `dist` with the whole server on http://localhost:4199.
 `npm run dev` does the same with live reload on http://localhost:5173.
 
 ## Putting it online
@@ -44,13 +43,15 @@ Needs a free Cloudflare account. Once:
 
 ```bash
 npx wrangler login
-npx wrangler d1 create determine              # put the id it prints in wrangler.jsonc
-npx wrangler d1 execute determine --remote --file server/schema.sql
-npx wrangler secret put ADMIN_KEY             # 12 characters or more; opens /admin
+npm run deploy                      # prints the address
+npx wrangler secret put ADMIN_KEY   # 12 characters or more; opens /admin
 ```
 
 Then, each time: `npm run deploy`.
 
-Settle the domain before inviting anyone to sign in: passkeys only work on the domain they were made on.
+Put the address in `"homepage"` in `package.json`, such as `https://example.com`, and deploy again. Shared links need it
+to show their picture. `node scripts/share-image.mjs` draws that picture again, from the game, when its look changes.
+
+Settle the domain before inviting anyone: progress is kept by the browser, per address, and does not move along.
 Raise `BOARD_VERSION` in `src/core/version.ts` whenever the generator changes, or old links and the daily will disagree
 about where the mines are. A unit test fails when that is forgotten.

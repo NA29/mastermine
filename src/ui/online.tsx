@@ -5,7 +5,6 @@ import { cleanName } from '../core/challenge';
 import { LEVELS, daily, dayKey, levelSpec } from '../core/levels';
 import { topology } from '../core/topology';
 import { t } from '../words';
-import * as account from '../online/account';
 import * as day from '../online/daily';
 import * as race from '../online/race';
 import { exact, send } from './App';
@@ -27,7 +26,6 @@ function Nick({ label, onSave }: { label: string; onSave?: (n: string) => Promis
     setNo(bad ?? '');
     if (bad) return;
     a.set('nick', n);
-    account.saveNick(n);
   };
   return (
     <form class="nick" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); void save(); }}>
@@ -172,7 +170,7 @@ export function Finish({ seconds }: { seconds: number }) {
 
 export const Privacy = () => (
   <div class="privacy">
-    {(['p1', 'p5', 'p2', 'p3', 'p4', 'p6'] as const).map((k) => <p key={k}><Rich text={t(k)} /></p>)}
+    {(['p1', 'p5', 'p2', 'p3', 'p6'] as const).map((k) => <p key={k}><Rich text={t(k)} /></p>)}
     <Counts />
     <button class="quiet" onClick={() => { a.panel.value = 'settings'; }}>{t('settings')}</button>
   </div>

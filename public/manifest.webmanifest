@@ -1,6 +1,6 @@
 {
-  "name": "Determine",
-  "short_name": "Determine",
+  "name": "Mastermine",
+  "short_name": "Mastermine",
   "description": "3D minesweeper you can always solve by logic",
   "start_url": "./",
   "scope": "./",

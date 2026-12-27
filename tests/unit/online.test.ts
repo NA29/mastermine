@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { addUp } from '../../src/app/log';
 import { EMPTY_LOG, cleanLog, isBlockKey, type Entry, type Log } from '../../src/app/store';
 import { REWARDS, earned, newly } from '../../src/app/unlocks';
 import { cleanName, decode, encode, type Challenge } from '../../src/core/challenge';
@@ -150,21 +149,10 @@ describe('challenge links', () => {
   });
 });
 
-describe('several devices', () => {
+describe('saved stats', () => {
   const e = (x: Partial<Entry>): Entry => ({ played: 1, won: 1, best: null, streak: 0, bestStreak: 0, ...x });
-  const a: Log = { ...EMPTY_LOG, seconds: 10, cubes: 5, mines: 2, stars: { 1: 2 }, dailies: { d1: { time: 50, clean: false }, d2: { time: 9, clean: true } }, entries: { 'easy block classic': e({ played: 3, best: 40, streak: 2, bestStreak: 4, at: 5, thrift: 0.5, pace: Array(20).fill(1) }), daily: e({}) } };
-  const b: Log = { ...EMPTY_LOG, seconds: 7, stars: { 1: 1, 3: 3 }, dailies: { d1: { time: 60, clean: true } }, entries: { 'easy block classic': e({ played: 4, best: 30, streak: 1, bestStreak: 1, at: 9, thrift: 0.4 }) } };
-  it('add up, whatever the order', () => {
-    const x = addUp([a, b]);
-    expect(addUp([b, a])).toEqual(x);
-    expect(x).toMatchObject({ seconds: 17, cubes: 5, stars: { 1: 2, 3: 3 }, dailies: { d1: { time: 60, clean: true }, d2: { time: 9 } } });
-    expect(x.entries['easy block classic']).toMatchObject({ played: 7, won: 2, best: 30, streak: 1, bestStreak: 4, thrift: 0.5, at: 9 });
-    // The pace belongs to the best time, so the slower one's is no use.
-    expect(x.entries['easy block classic']!.pace).toBeUndefined();
-    expect(a.entries['easy block classic']!.played).toBe(3);
-  });
-  it('a damaged log from elsewhere does no harm', () => {
-    for (const v of [null, 5, [], { entries: { x: 1 }, stars: { a: 'b' }, dailies: 3 }, { entries: { __proto__: { played: 1 } } }]) expect(addUp([a, cleanLog(v)]).seconds).toBe(10);
+  it('do no harm when damaged', () => {
+    for (const v of [null, 5, [], { entries: { x: 1 }, stars: { a: 'b' }, dailies: 3 }, { entries: { __proto__: { played: 1 } } }]) expect(cleanLog(v)).toEqual(EMPTY_LOG);
     expect(cleanLog({ entries: { k: { ...e({}), evil: 'x', pace: [1], speed: 'fast' } } }).entries.k).toEqual(e({}));
   });
   it('knows its own block names', () => {

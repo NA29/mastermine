@@ -24,7 +24,7 @@ export const WORDS = {
   fewest: 'Fewest, no flags', fewestTip: 'The fewest clicks that clear this block without flags. Opening around flagged numbers can beat it. Players call it 3BV.', moves: 'Moves', thrift: 'Efficiency', speed: 'Speed', perSecond: '{n}/s',
   unlocked: 'New in Settings: {name}', wear: 'Use it',
 
-  shareDaily: 'Determine, daily {day}', shareBoard: '{shape} {dims}, {n|# mine|# mines}', shareWon: 'Cleared in {time}', shareHelp: 'Cleared in {time} with help',
+  shareDaily: 'Mastermine, daily {day}', shareBoard: '{shape} {dims}, {n|# mine|# mines}', shareWon: 'Cleared in {time}', shareHelp: 'Cleared in {time} with help',
   shareLost: 'Blown up at {n}%', shareDays: '{n} days running', copied: 'Copied.', noCopy: 'Could not copy it.',
   shareChallenge: 'I cleared this block in {time}. Same mines, your turn:',
 
@@ -72,10 +72,6 @@ export const WORDS = {
   turn: 'Turn', zoom: 'Zoom', volume: 'Volume', calm: 'Less motion', calmAbout: 'No shaking and no flying pieces', plain: 'Single-colour numbers', plainAbout: 'Tell them apart by shape, not colour',
   counts: 'Help improve the game', countsAbout: 'Adds anonymous counts, such as games started and finished. Nothing that says who you are.', privacy: 'What is stored, and where',
 
-  account: 'Keep your progress', accountAbout: 'Sign in with a passkey to see the same progress on every device. No email and no password: your phone or computer checks that it is you.',
-  makeKey: 'Create a passkey', haveKey: 'I have one', signedIn: 'Signed in. Your progress is kept with your passkey.', syncedAt: 'Last synced {time}', signOut: 'Sign out', deleteAccount: 'Delete my account', deleteSure: 'Tap again to delete it',
-  deleted: 'Your account is gone. This device keeps its own progress.', keyFailed: 'That did not work. Nothing was changed.', signedInToast: 'Signed in.',
-
   dailyIntro: 'One block a day, the same for everyone.', dailyRules: 'Competitive rules. Your first try counts for the leaderboard, as long as you use no hints and take nothing back. Pausing does not stop its clock.',
   boardToday: 'Leaderboard', yesterday: 'Yesterday', todayTab: 'Today', playAgain: 'Play again', nobody: 'Nobody has cleared it yet.', tally: '{n|1 player has|# players have} tried it, {m} cleared it.',
   yourName: 'Name on the leaderboard', nameHint: 'Up to 16 characters', save: 'Save', namePlease: 'Place {n} of {of} today. Add a name so the others know who to beat.', ranked: 'Place {n} of {of} today.', you: 'You', nameless: 'No name',
@@ -102,10 +98,9 @@ export const WORDS = {
   broke: 'Something broke. Your stats are safe.', reload: 'Reload', unsupported: 'This game draws in 3D with WebGL 2, and this browser has it turned off or does not have it. Try a current version of Chrome, Safari, Firefox or Edge, with hardware acceleration on.',
   boardLabel: 'The board. Use the arrow keys to move between cubes, Space to open, F to flag.',
 
-  p1: '*On this device.* Your settings, unfinished games and stats stay in this browser. Erasing the browser\'s data for this site erases them.',
+  p1: '*On this device.* Your settings, unfinished games and stats stay in this browser. There are no accounts, so they do not follow you to another device, and erasing the browser\'s data for this site erases them.',
   p2: '*Leaderboard.* Playing the daily online stores a random number for this browser, your time, your moves and the name you typed, if any. They are deleted after 60 days.',
   p3: '*Races.* A room keeps the names and moves of its players for as long as it is open, and nothing afterwards.',
-  p4: '*Passkey.* If you create one, the server stores its public half, a copy of your stats and your nickname, if any. One cookie keeps you signed in. No email. Deleting your account deletes all of it at once, except leaderboard times, which go after their 60 days.',
   p5: '*Anonymous counts.* Totals per day, such as how many medium boards were started and how many were won, and whether it was on a touch screen. No identifier, address or cookie, so they cannot be traced to anyone. The switch below turns them off, and so does your browser\'s Do Not Track or Global Privacy Control.',
   p6: '*Challenge links.* Everything is in the link itself. The server never sees it.',
 } as const satisfies Record<string, string>;

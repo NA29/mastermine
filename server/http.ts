@@ -1,11 +1,12 @@
 import type { DailyBoard } from './daily';
 import type { RaceRoom } from './race';
+import type { Tally } from './tally';
 
 export interface Env {
   ASSETS: Fetcher;
-  DB: D1Database;
   DAILY: DurableObjectNamespace<DailyBoard>;
   RACE: DurableObjectNamespace<RaceRoom>;
+  TALLY: DurableObjectNamespace<Tally>;
   LIMIT: RateLimit;
   /** Opens /admin. Set with `wrangler secret put ADMIN_KEY`. Without one the page stays shut. */
   ADMIN_KEY?: string;

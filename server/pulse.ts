@@ -1,5 +1,6 @@
 import { COUNTED, COUNT_LEVELS } from '../src/online/wire';
 import { Refuse, body, json, type Env } from './http';
+import { tally } from './tally';
 
 const has = <T extends string>(list: readonly T[], v: unknown): v is T => list.some((x) => x === v);
 
@@ -19,9 +20,9 @@ export async function pulse(req: Request, env: Env): Promise<Response> {
     bump('device', '-', v.touch ? 'touch' : 'desk');
   }
   const day = new Date().toISOString().slice(0, 10);
-  if (add.size) await env.DB.batch([...add].map(([k, n]) => {
-    const [what, level, detail] = k.split(' ');
-    return env.DB.prepare('INSERT INTO tally VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET n = n + excluded.n').bind(day, what, level, detail, n);
+  if (add.size) await tally(env).add([...add].map(([k, n]) => {
+    const [what, level, detail] = k.split(' ') as [string, string, string];
+    return { day, what, level, detail, n };
   }));
   return json({ ok: true });
 }

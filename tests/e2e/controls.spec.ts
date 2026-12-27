@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { aim, app, dive, find, game, settle, visit } from './helpers';
 
-const yaw = (page: any) => page.evaluate(() => [window.determine.stage.rig.yaw, window.determine.stage.rig.pitch, window.determine.stage.rig.zoomLevel]);
+const yaw = (page: any) => page.evaluate(() => [window.mastermine.stage.rig.yaw, window.mastermine.stage.rig.pitch, window.mastermine.stage.rig.zoomLevel]);
 const opened = (page: any) => game(page, (g) => g.topo.cells.filter((c: number) => g.state[c] === 1).length);
 
 test.beforeEach(async ({ page }) => { await visit(page); await dive(page); });
@@ -35,7 +35,7 @@ test('clicking to catch a spinning block only stops it', async ({ page }) => {
   await page.mouse.move(1000, 450, { steps: 4 });
   await page.mouse.up();
   await page.mouse.click(720, 450);
-  expect(await page.evaluate(() => window.determine.stage.rig.spinning)).toBe(false);
+  expect(await page.evaluate(() => window.mastermine.stage.rig.spinning)).toBe(false);
   await page.waitForTimeout(150);
   expect(await app(page, 'status')).toBe('ready');
 });
@@ -55,7 +55,7 @@ test('trackpad: two-finger swipe orbits, pinch zooms', async ({ page }) => {
 });
 
 test('right click flags, blocks opening, and a second one clears it', async ({ page }) => {
-  const c = await page.evaluate(() => window.determine.stage.pick(0, 0));
+  const c = await page.evaluate(() => window.mastermine.stage.pick(0, 0));
   await page.mouse.click(720, 450, { button: 'right' });
   expect(await game(page, (g) => g.state.indexOf(2))).toBe(c);
   await page.mouse.click(720, 450);
@@ -82,7 +82,7 @@ test('the whole game can be played from the keyboard', async ({ page }) => {
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await settle(page);
   await page.keyboard.press('ArrowDown');
-  expect(await page.evaluate(() => window.determine.stage.hovered)).toBeGreaterThanOrEqual(0);
+  expect(await page.evaluate(() => window.mastermine.stage.hovered)).toBeGreaterThanOrEqual(0);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -96,16 +96,16 @@ test('easy mode: light up on click, isolate on Z, chord when satisfied, mark whe
   const ids = await game(page, (g, s) => g.topo.cells.filter((c: number) => g.state[c] === 1 && g.values[c] > 0 && s.reachable(c)));
   let n = -1, at = null;
   for (const c of ids) if ((at = await aim(page, c))) { n = c; break; }
-  const eye = () => page.evaluate(() => window.determine.stage.rig.distance as number);
+  const eye = () => page.evaluate(() => window.mastermine.stage.rig.distance as number);
   const before = await eye();
   for (let k = 0; k < 3; k++) await page.mouse.click(at!.x, at!.y);
   await settle(page);
-  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(-1);
+  expect(await page.evaluate(() => window.mastermine.stage.focus)).toBe(-1);
   expect(await eye()).toBeCloseTo(before, 3);
   await page.keyboard.press('z');
-  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(n);
+  expect(await page.evaluate(() => window.mastermine.stage.focus)).toBe(n);
   await page.keyboard.press('Escape');
-  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(-1);
+  expect(await page.evaluate(() => window.mastermine.stage.focus)).toBe(-1);
   await settle(page);
   const forced = await game(page, (g) => g.topo.cells.filter((c: number) => g.canMarkAll(c)));
   if (forced.length) {

@@ -49,8 +49,6 @@ export type ToRoom =
 export const CODE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;
 export const PENALTY = 10_000;
 
-export interface Me { nick: string; erased: number; logs: { device: string; log: unknown }[] }
-
 export const COUNTED = ['start', 'won', 'lost', 'left', 'back'] as const;
 export const COUNT_LEVELS = ['easy', 'medium', 'hard', 'custom', 'mission', 'daily', 'challenge', 'race', 'tutorial'] as const;
 export interface Pulse {

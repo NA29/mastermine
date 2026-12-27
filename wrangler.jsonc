@@ -1,13 +1,11 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "determine",
+  "name": "mastermine",
   "main": "server/index.ts",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/admin"] },
-  "durable_objects": { "bindings": [{ "name": "DAILY", "class_name": "DailyBoard" }, { "name": "RACE", "class_name": "RaceRoom" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DailyBoard", "RaceRoom"] }],
-  // `npx wrangler d1 create determine` prints the real id. Local runs do not need it.
-  "d1_databases": [{ "binding": "DB", "database_name": "determine", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "durable_objects": { "bindings": [{ "name": "DAILY", "class_name": "DailyBoard" }, { "name": "RACE", "class_name": "RaceRoom" }, { "name": "TALLY", "class_name": "Tally" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DailyBoard", "RaceRoom", "Tally"] }],
   // Per address: 60 changes a minute to any one part.
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
   "observability": { "enabled": true }
