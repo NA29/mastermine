@@ -60,14 +60,15 @@ table { width: 100%; border-collapse: collapse; } th, td { text-align: left; pad
 svg { display: block; width: 100%; height: auto; overflow: visible; } svg text { fill: var(--soft); font-size: 12px; } svg .cap { fill: var(--ink); } svg line { stroke: var(--grid); }
 svg .bar { fill: var(--won); } svg .bar.b { fill: var(--left); } svg g:hover .bar, svg g:focus .bar { opacity: .75; } svg g { outline: none; }
 .half { grid-column: span 6; } @media (max-width: 760px) { .half { grid-column: span 12; } body { padding: 12px; } section { padding: 16px 14px; } .stack { min-width: 48px; } th, td { padding-right: 6px; } }
-.row { display: grid; grid-template-columns: 100px 1fr 96px; white-space: nowrap; gap: 10px; align-items: center; height: 28px; } .row div { height: 16px; } .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.rows { display: grid; grid-template-columns: fit-content(190px) 1fr auto; column-gap: 12px; } .row span { overflow: hidden; text-overflow: ellipsis; }
+.row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; white-space: nowrap; align-items: center; height: 28px; } .row div { height: 16px; } .row span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--surface); padding: 5px 9px; font-size: 13px; display: none; z-index: 2; }
 .empty { color: var(--soft); }
 </style>
 <main id="main"><header><h1>Mastermine: numbers</h1><form id="open"><input id="key" type="password" autocomplete="current-password" aria-label="Admin key" placeholder="Admin key" required><select id="days" aria-label="Period"><option value="7">7 days</option><option value="28" selected>28 days</option><option value="90">90 days</option><option value="365">A year</option></select><button>Show</button></form></header><p id="note" role="status"></p></main><div id="tip"></div>
 <script nonce="NONCE">
 const $ = (id) => document.getElementById(id), LEVELS = ['tutorial', 'easy', 'medium', 'hard', 'custom', 'mission', 'daily', 'challenge', 'race'];
-const FROM = { direct: 'Direct', friend: 'Game link', google: 'Google', search: 'Other search', reddit: 'Reddit', hackernews: 'Hacker News', itch: 'itch.io', github: 'GitHub', youtube: 'YouTube', social: 'Social', other: 'Other sites' };
+const FROM = { direct: 'Direct', friend: 'Game link', other: 'Other' };
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const svg = (tag, attrs, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
 const num = (n) => n.toLocaleString('en');
@@ -91,7 +92,7 @@ function columns(items, cls) {
   });
   return g;
 }
-const bars = (items) => { const all = items.reduce((n, d) => n + d.value, 0) || 1, most = Math.max(1, ...items.map((d) => d.value)); return el('div', {}, ...items.map((d) => { const i = el('i', { className: 'won' }); i.style.width = (d.value / most) * 100 + '%'; return hover(el('div', { className: 'row' }, el('span', { textContent: d.label }), el('div', {}, i), el('span', { textContent: num(d.value) + ' (' + Math.round((d.value / all) * 100) + '%)' })), d.label + ': ' + num(d.value)); })); };
+const bars = (items) => { const all = items.reduce((n, d) => n + d.value, 0) || 1, most = Math.max(1, ...items.map((d) => d.value)); return el('div', { className: 'rows' }, ...items.map((d) => { const i = el('i', { className: 'won' }); i.style.width = (d.value / most) * 100 + '%'; return hover(el('div', { className: 'row' }, el('span', { textContent: d.label }), el('div', {}, i), el('span', { textContent: num(d.value) + ' (' + Math.round((d.value / all) * 100) + '%)' })), d.label + ': ' + num(d.value)); })); };
 const card = (cls, title, about, ...kids) => el('section', { className: cls }, el('h2', { textContent: title }), el('p', { textContent: about }), ...kids);
 
 function draw(data) {
@@ -106,7 +107,13 @@ function draw(data) {
   if (!visits && !started) { main.append(el('p', { className: 'empty', textContent: 'Nothing has been counted in this period.' })); return strike(main); }
   main.append(card('', 'Visits per day', 'One per browser per day, for players who share counts', columns(daily)));
   const some = (list) => list.filter((d) => d.value).sort((a, b) => b.value - a.value), rowsOr = (list) => (list.length ? bars(list) : el('p', { className: 'empty', textContent: 'Nothing yet.' }));
-  main.append(card('half', 'Where visits come from', 'Direct includes apps that do not say, such as most chats', rowsOr(some(Object.entries(FROM).map(([k, label]) => ({ label, value: sum('from', '-', k) }))))),
+  // The busiest by name, the rest together.
+  const sites = () => {
+    const all = some([...new Set(data.rows.filter((r) => r.what === 'from').map((r) => r.detail))].map((k) => ({ label: FROM[k] ?? k, value: sum('from', '-', k) })));
+    const named = all.filter((d) => d.label !== FROM.other), top = named.slice(0, 12), rest = visits && all.reduce((n, d) => n + d.value, 0) - top.reduce((n, d) => n + d.value, 0);
+    return rest > 0 ? [...top, { label: FROM.other, value: rest }] : top;
+  };
+  main.append(card('half', 'Where visits come from', 'Direct includes apps that do not say, such as most chats', rowsOr(sites())),
     card('half', 'What new visitors play first', 'On the day they first came', rowsOr(some(LEVELS.map((l) => ({ label: l, value: sum('first', l) }))))));
 
   const rows = LEVELS.map((l) => ({ l, start: sum('start', l), won: sum('won', l), lost: sum('lost', l), left: left(l) })).filter((r) => r.start + r.won + r.lost + r.left);

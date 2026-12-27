@@ -101,7 +101,7 @@ export const WORDS = {
   p1: '*On this device.* Your settings, unfinished games and stats stay in this browser. There are no accounts, so they do not follow you to another device, and erasing the browser\'s data for this site erases them.',
   p2: '*Leaderboard.* Playing the daily online stores a random number for this browser, your time, your moves and the name you typed, if any. They are deleted after 60 days.',
   p3: '*Races.* A room keeps the names and moves of its players for as long as it is open, and nothing afterwards.',
-  p5: '*Anonymous counts.* Totals per day, such as how many medium boards were started and how many were won, whether it was on a touch screen, what kind of site a visit came from, such as a search engine, and whether the game failed to run. No identifier, address or cookie, so they cannot be traced to anyone. The switch below turns them off, and so does your browser\'s Do Not Track or Global Privacy Control.',
+  p5: '*Anonymous counts.* Totals per day, such as how many medium boards were started and how many were won, whether it was on a touch screen, which website a visit came from, and whether the game failed to run. No identifier, address or cookie, so they cannot be traced to anyone. The switch below turns them off, and so does your browser\'s Do Not Track or Global Privacy Control.',
   p6: '*Challenge links.* Everything is in the link itself. The server never sees it.',
 } as const satisfies Record<string, string>;
 

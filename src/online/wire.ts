@@ -51,13 +51,11 @@ export const PENALTY = 10_000;
 
 export const COUNTED = ['start', 'won', 'lost', 'left', 'back'] as const;
 export const COUNT_LEVELS = ['easy', 'medium', 'hard', 'custom', 'mission', 'daily', 'challenge', 'race', 'tutorial'] as const;
-/** Where a visit came from. A friend is a link to a race or a challenge. */
-export const SOURCES = ['direct', 'friend', 'google', 'search', 'reddit', 'hackernews', 'itch', 'github', 'youtube', 'social', 'other'] as const;
 /** The game did not run: no 3D graphics on this device, or a fault in the game. */
 export const BREAKS = ['graphics', 'crash'] as const;
 export interface Pulse {
   games: { what: (typeof COUNTED)[number]; level: (typeof COUNT_LEVELS)[number]; tenth: number }[];
-  visit?: { back: boolean; touch: boolean; from: (typeof SOURCES)[number] };
+  visit?: { back: boolean; touch: boolean; from: string };
   /** What somebody new began with, on the day they first came. */
   first?: (typeof COUNT_LEVELS)[number];
   broke?: (typeof BREAKS)[number];

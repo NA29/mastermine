@@ -303,8 +303,8 @@ test('counts say what was played, never by whom, and stop when told to', async (
     const r = await request.post('/api/admin/stats', { headers: { origin: API, 'x-admin-key': 'test-key-for-tests' }, data: { days: 1 } });
     return ((await r.json()).rows as { what: string; level: string; detail: string; n: number }[]).filter((x) => `${x.what} ${x.level} ${x.detail}`.startsWith(what)).reduce((n, x) => n + x.n, 0);
   };
-  const kinds = ['won mission', 'from - reddit', 'first tutorial', 'broke - graphics', 'from - http'], before = await Promise.all(kinds.map(total));
-  const one = { visit: { back: false, touch: false, from: 'reddit' }, first: 'tutorial', broke: 'graphics', games: [{ what: 'won', level: 'mission', tenth: 0 }, { what: 'won', level: 'mission', tenth: 0 }] };
+  const kinds = ['won mission', 'from - reddit.com', 'first tutorial', 'broke - graphics', 'from - http'], before = await Promise.all(kinds.map(total));
+  const one = { visit: { back: false, touch: false, from: 'reddit.com' }, first: 'tutorial', broke: 'graphics', games: [{ what: 'won', level: 'mission', tenth: 0 }, { what: 'won', level: 'mission', tenth: 0 }] };
   for (let k = 0; k < 2; k++) expect((await request.post('/api/pulse', { headers: { origin: API }, data: one })).ok()).toBe(true);
   // A word that is not on the list is dropped.
   await request.post('/api/pulse', { headers: { origin: API }, data: { games: [], visit: { back: true, touch: true, from: 'https://example.com/me' }, first: 'me', broke: 'me' } });
@@ -316,7 +316,7 @@ test('counts say what was played, never by whom, and stop when told to', async (
   await page.getByRole('button', { name: 'Show' }).click();
   await expect(page.getByRole('heading', { name: 'Where players leave' })).toBeVisible();
   await expect(page.locator('table')).toContainText('medium');
-  await expect(page.locator('section', { hasText: 'Where visits come from' })).toContainText('Reddit');
+  await expect(page.locator('section', { hasText: 'Where visits come from' })).toContainText('reddit.com');
 });
 
 test('a device without 3D graphics is counted and told', async ({ page }) => {
@@ -326,7 +326,7 @@ test('a device without 3D graphics is counted and told', async ({ page }) => {
   await page.goto('/', { referer: 'https://news.ycombinator.com/' });
   await expect(page.locator('.notice')).toBeVisible();
   await expect.poll(() => sent.map((s) => s.broke).filter(Boolean)).toEqual(['graphics']);
-  await expect.poll(() => sent.map((s) => s.visit).filter(Boolean), { timeout: 10_000 }).toEqual([{ back: false, touch: false, from: 'hackernews' }]);
+  await expect.poll(() => sent.map((s) => s.visit).filter(Boolean), { timeout: 10_000 }).toEqual([{ back: false, touch: false, from: 'news.ycombinator.com' }]);
 });
 
 test('do not track means not counted', async ({ browser }) => {

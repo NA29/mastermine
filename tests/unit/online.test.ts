@@ -191,13 +191,10 @@ describe('words', () => {
 
 describe('where a visit came from', () => {
   it.each([
-    ['', '', 'direct'], ['https://game.example/admin', '', 'direct'], ['not an address', '', 'direct'],
-    ['https://www.google.co.uk/', '', 'google'], ['android-app://com.google.android.googlequicksearchbox/', '', 'google'],
-    ['https://mail.google.com/', '', 'other'], ['android-app://com.google.android.gm/', '', 'other'],
-    ['https://duckduckgo.com/', '', 'search'], ['https://www.bing.com/', '', 'search'],
-    ['https://old.reddit.com/r/Minesweeper/', '', 'reddit'], ['android-app://com.reddit.frontpage/', '', 'reddit'],
-    ['https://news.ycombinator.com/item?id=1', '', 'hackernews'], ['https://somebody.itch.io/', '', 'itch'],
-    ['https://github.com/', '', 'github'], ['https://t.co/abc', '', 'social'], ['https://reddit.example.com/', '', 'reddit'],
-    ['https://notgoogle.example/', '', 'other'], ['https://www.reddit.com/', '#race=ABC234', 'friend'], ['', '#beat=1~2', 'friend'],
+    ['', '', 'direct'], ['https://game.example/admin', '', 'direct'], ['https://www.game.example/', '', 'direct'], ['not an address', '', 'direct'],
+    ['https://www.google.co.uk/search?q=mines', '', 'google.co.uk'], ['https://old.reddit.com/r/Minesweeper/comments/1', '', 'old.reddit.com'],
+    ['https://Somebody.itch.io/', '', 'somebody.itch.io'], ['android-app://com.reddit.frontpage/', '', 'com.reddit.frontpage'], ['https://me:secret@blog.example.org:8443/a', '', 'blog.example.org'],
+    ['http://192.168.1.4/', '', 'other'], ['http://[::1]/', '', 'other'], ['http://nas/', '', 'other'], ['http://wiki.office.internal/', '', 'other'],
+    ['https://www.reddit.com/', '#race=ABC234', 'friend'], ['', '#beat=1~2', 'friend'],
   ])('%s %s is %s', (referrer, hash, is) => { expect(source(referrer, hash, 'game.example')).toBe(is); });
 });

@@ -1,24 +1,12 @@
-import type { SOURCES } from './wire';
+/** Sites with a public name. A machine on somebody's own network is nobody's business. */
+export const isSite = (s: unknown): s is string => typeof s === 'string' && s.length <= 80 && /^([a-z0-9_-]+\.)+[a-z][a-z0-9-]+$/.test(s) && !/\.(local|localhost|internal|lan|home|corp|intranet|arpa|test)$/.test(s);
 
-type Source = (typeof SOURCES)[number];
-const KNOWN: [Source, RegExp][] = [
-  // Mail and documents are not a search, whoever runs them.
-  ['other', /^(mail|docs|drive|chat)\.google\.|\.android\.gm$/],
-  ['google', /(^|\.)google\./],
-  ['search', /(^|\.)(bing|duckduckgo|ecosia|qwant|startpage|kagi|yahoo|brave|yandex|baidu)\./],
-  ['reddit', /(^|\.)reddit\./],
-  ['hackernews', /^(news\.ycombinator\.com|hn\.algolia\.com)$/],
-  ['itch', /(^|\.)itch\.(io|zone)$/],
-  ['github', /(^|\.)github\.(com|io)$/],
-  ['youtube', /(^|\.)(youtube\.|youtu\.be$)/],
-  ['social', /(^|\.)(x\.com|t\.co|twitter\.|facebook\.|instagram\.|tiktok\.|threads\.|linkedin\.|lnkd\.in$|discord\.|discordapp\.|bsky\.|pinterest\.|whatsapp\.|telegram\.|t\.me$)/],
-];
-
-/** The kind of place a visit came from. The address itself stays here. */
-export function source(referrer: string, hash: string, host: string): Source {
+/** The site a visit came from: its name only, never the page. 'friend' is a link to a race or a challenge. */
+export function source(referrer: string, hash: string, host: string): string {
   if (/^#(race|beat)=/.test(hash)) return 'friend';
   let from = '';
-  try { from = new URL(referrer).hostname.toLowerCase(); } catch { return 'direct'; }
+  // An Android app gives its own name here, such as com.reddit.frontpage.
+  try { from = new URL(referrer).hostname.toLowerCase().replace(/^www\./, ''); } catch { return 'direct'; }
   if (!from || from === host) return 'direct';
-  return KNOWN.find(([, is]) => is.test(from))?.[0] ?? 'other';
+  return isSite(from) ? from : 'other';
 }
