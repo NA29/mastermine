@@ -160,7 +160,7 @@ export const cubeFrag = /* glsl */ `
     float shine = 1.0;
     // Glass keeps its edges and whatever is painted on it.
     vec3 reach = abs(vLocal);
-    float ink = mix(0.45, 0.6, flagAmt) * smoothstep(BEVEL - 0.006, BEVEL + 0.006, max(min(reach.x, reach.y), max(min(reach.y, reach.z), min(reach.x, reach.z))));
+    float ink = 0.45 * smoothstep(BEVEL - 0.006, BEVEL + 0.006, max(min(reach.x, reach.y), max(min(reach.y, reach.z), min(reach.x, reach.z))));
     if (uStyle > 0) {
       vec2 k = material(faceUv(vLocal), vLook.w);
       base *= mix(k.x, 1.0, flagAmt);
@@ -217,8 +217,6 @@ export const cubeFrag = /* glsl */ `
     col = mix(col, uFogColor, fogAt(vDist));
     pc_fragColor = vec4(col, mix(vSolid, 1.0, ink * (0.35 * smoothstep(0.0, 0.03, vSolid) + 0.65 * smoothstep(0.05, 0.3, vSolid))));
     #include <colorspace_fragment>
-    // Colours are laid over what is behind them ready-mixed. Red glass has a light of its own: over a green room plain red would turn brown.
-    pc_fragColor.rgb = pc_fragColor.rgb * pc_fragColor.a + uFlag * (0.24 * flagAmt * (1.0 - pc_fragColor.a) * smoothstep(0.05, 0.3, vSolid));
   }
 `;
 

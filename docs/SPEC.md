@@ -14,7 +14,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 | Needs right-drag, middle-click, mouse wheel | Trackpad first: two-finger swipe orbits, pinch zooms, keys act on the hovered cube |
 | Camera recentres while you aim | Camera only moves when the player asks |
 | Cannot tell which cubes a number refers to | A setting lights up a number's neighbours. Off by default, and such games set no records |
-| Cannot see inside the block | Zooming in leads into it: cubes dissolve as the view reaches them. Flags are red glass. Spread pulls the cubes apart |
+| Cannot see inside the block | Zooming in leads into it: cubes dissolve as the view reaches them. Flags are half the size of a cube. Spread pulls the cubes apart |
 | Finished numbers clutter the space | Numbers with nothing left to say go away. A setting keeps them |
 | Boards often end in a coin flip | Boards are proven solvable by logic from the first click |
 | Flat look, no feedback | Voxel-lit cubes, spring and rigid-body motion, synthesised sound |
@@ -53,7 +53,8 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R3.3 Spread pulls the cubes about 2x apart, so every cube can be reached without hiding any.
 - R3.4 Hints name the numbers that justify the move, in words, and put them on a plate. Red only ever means a flag; a hinted mine is a cube in the hint colour with a mine on it.
 - R3.5 No number is ever left out or faded because another stands in front of it. Near ones are drawn over far ones.
-- R3.9 Flags are glass: what is behind them can be read. Closed cubes are solid, until the view comes within reach. Then they dissolve, with their shade, and clicks pass through them. The middle of the block is solid at the closest zoom.
+- R3.10 A flag is a solid cube of half the size, so that many of them hide little. (Red glass was tried: a few layers of it are unreadable.) Once no closed cube touches it, or any number beside it, it shrinks to a speck. A flag just placed keeps the room of its whole cube until the pointer leaves it. That it shrinks says nothing about whether it is right.
+- R3.9 Closed cubes are solid, until the view comes within reach. Then they dissolve, with their shade, and clicks pass through them. The middle of the block is solid at the closest zoom.
 - R3.8 Digits are pixel shapes with thin strokes, no taller than a third of a cube from afar and a fifth close up (more on phones), with a hairline and no glow: enough to part them from the room, not enough to notice on a cube.
 - R3.7 A number never changes size, whatever is hovered, hinted or in front of it.
 - R3.6 Whatever a hint or a lesson points at can be seen and clicked from any side.

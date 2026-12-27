@@ -14,7 +14,7 @@ import { LIFT, cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, r
 import { CUBES, type CubeId, type Theme } from './themes';
 
 export const CUBE = 0.9;
-const SPECK = 0.15;
+const SPECK = 0.17, FLAG_SIZE = 0.5;
 // How much of a number can be hit, and how much of it is ink.
 const SIZE = 0.72, DIGIT_W = 0.32, DIGIT_H = 0.49, PLATE = 0.32 * SIZE;
 /** Height of the digits in their square, and the share of their size they keep close up. */
@@ -22,7 +22,7 @@ const INK = 10 / 24, LEAST = 0.68;
 /** Where cubes have dissolved, as a share of the closest zoom, and how fast that goes. */
 const VEIL = 0.76, STEEP = 4.2;
 /** Numbers kept per cube. */
-const BRICK = 14;
+const BRICK = 13;
 const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 /** What a cell currently looks like. Lags the rules while a cascade plays. */
 const CLOSED = 0, CLEAR = 1, FLAG = 2, MINE = 3, COOL = 4;
@@ -265,7 +265,7 @@ export class Stage {
     this.pending = [];
     this.blast = null;
     this.pulses = [];
-    this.hovered = this.focused = this.pressed = this.asked = -1;
+    this.hovered = this.focused = this.pressed = this.asked = this.fresh = -1;
     this.hintCells.clear(); this.hintBecause.clear(); this.hintLens = this.cut = null;
     this.secret = true;
     this.defused.length = 0;
@@ -309,9 +309,9 @@ export class Stage {
       return m;
     };
     this.cubes = make(this.cubeGeo, cubeVert, cubeFrag, true, this.n * 2, this.cubes);
-    // The same cubes, seen through. Drawn after the numbers, which leave their depth behind so that glass further away stays behind them.
+    // The same cubes when they dissolve. Drawn after the numbers, which leave their depth behind so that glass further away stays behind them.
     this.glass = make(this.cubeGeo, cubeVert, cubeFrag, true, this.n * 2, this.glass);
-    this.glass.material.transparent = this.glass.material.premultipliedAlpha = true;
+    this.glass.material.transparent = true;
     this.glass.material.depthWrite = false;
     this.glass.renderOrder = 2;
     this.bricks = new Float32Array(this.n * 2 * BRICK);
@@ -437,7 +437,7 @@ export class Stage {
       const a = Math.round(p[0] + ox + x * t), b = Math.round(p[1] + oy + y * t), c = Math.round(p[2] + oz + z * t);
       if (a < 0 || b < 0 || c < 0 || a >= d[0] || b >= d[1] || c >= d[2]) { if (t < 1) continue; break; }
       const i = a + d[0] * (b + d[1] * c);
-      if (i !== cell && g.topo.present[i] && g.state[i] !== OPEN) { hit.push(i); if (firstOnly) break; }
+      if (i !== cell && g.topo.present[i] && g.state[i] !== OPEN && (g.state[i] !== FLAGGED || !this.settled(i))) { hit.push(i); if (firstOnly) break; }
     }
     return hit;
   }
@@ -470,6 +470,14 @@ export class Stage {
     return g.spec.mode === 'sweep' || flags === g.values[cell];
   }
 
+  /** A flag that nothing undecided depends on any more: no closed cube touches it, or any number beside it. */
+  private settled(cell: number) {
+    const g = this.game!, { neighbors } = g.topo, closed = (n: number) => g.state[n] === HIDDEN;
+    return neighbors[cell]!.every((n) => !closed(n) && (g.state[n] !== OPEN || !g.values[n] || !neighbors[n]!.some(closed)));
+  }
+  /** Flags are small, so that a crowd of them hides neither the cubes nor the numbers. The ones that are done with are specks. */
+  private flagSize(cell: number) { return this.hintCells.has(cell) ? 0.8 : this.settled(cell) ? SPECK : FLAG_SIZE; }
+
   /** Recompute what every cell is heading for. Runs on changes, not every frame. */
   private retarget() {
     const g = this.game;
@@ -491,12 +499,12 @@ export class Stage {
 
       let cube = 0;
       if (closed) {
-        cube = 1;
+        const full = (cube = look === FLAG ? this.flagSize(cell) : 1);
         if (this.ended === 'lost' && !this.secret) cube = look === FLAG ? 0.96 : SPECK * 1.3;
         else if (this.cut?.has(cell)) cube = SPECK;
-        else if (focusNear) cube = focusNear.has(cell) || this.hintCells.has(cell) ? 1 : SPECK * 0.55;
+        else if (focusNear) cube = focusNear.has(cell) || this.hintCells.has(cell) ? full : SPECK * 0.55;
         else if (this.hintLens && !this.hintLens.has(cell)) cube = SPECK;
-        else if (this.pressed === cell) cube = 0.9;
+        else if (this.pressed === cell) cube *= 0.9;
       }
       if (closed && cube > 0.5 && this.scT[k]! < 0.5) this.cameBack[k] = performance.now();
       this.scT[k] = cube;
@@ -535,6 +543,7 @@ export class Stage {
     const last = move.reduce((m, e) => (e.t === 'open' ? Math.max(m, e.wave) : m), 0);
     const gap = this.reducedMotion ? 0 : Math.min(0.04, 0.36 / Math.max(1, last));
     let opened = 0;
+    if (move.some((e) => e.t === 'flag' && e.on && e.i === origin)) this.fresh = origin;
     for (const e of move) {
       const wave = e.t === 'open' ? e.wave : 0;
       if (e.t === 'open') opened++;
@@ -764,10 +773,14 @@ export class Stage {
    * to the cube behind it. blunt: for fingers, which are wider than any crack, cubes count as closed up.
    */
   pick(nx: number, ny: number, blunt = false): number {
-    const exact = blunt ? -1 : this.hit(nx, ny, CUBE / 2);
-    return exact >= 0 ? exact : this.hit(nx, ny, Math.min(this.pitch * 0.5, CUBE * 0.5 + 0.09));
+    let i = blunt ? -1 : this.hit(nx, ny, CUBE / 2);
+    if (i < 0) i = this.hit(nx, ny, Math.min(this.pitch * 0.5, CUBE * 0.5 + 0.09));
+    if (i !== this.fresh) this.fresh = -1;
+    return i;
   }
-  private hit(nx: number, ny: number, half: number): number {
+  /** The flag placed last. It shrinks under the pointer, but keeps the room of its cube until the pointer has left it, so that a second click never goes to what is behind. */
+  private fresh = -1;
+  private hit(nx: number, ny: number, grip: number): number {
     if (!this.game || this.ended || this.blast) return -1;
     const cam = this.rig.camera;
     const o = cam.position;
@@ -797,10 +810,12 @@ export class Stage {
         if (px * px + py * py + pz * pz - along * along > 0.75) continue;
         // Nobody points at a cube that has all but dissolved.
         if (!this.held(k) && this.near(-(px * e[8]! + py * e[9]! + pz * e[10]!)) < 0.5) continue;
+        // A flag is as large as it looks, with some room when nothing else is there to be hit.
+        const own = (CUBE / 2) * (this.game.state[cell] === FLAGGED && cell !== this.fresh ? this.flagSize(cell) : 1), half = own === CUBE / 2 ? grip : Math.max(own + 0.03, grip > CUBE / 2 ? 0.32 : 0);
         const x1 = (px - half) / d.x, x2 = (px + half) / d.x, y1 = (py - half) / d.y, y2 = (py + half) / d.y, z1 = (pz - half) / d.z, z2 = (pz + half) / d.z;
         t = Math.max(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2));
         // The same cube without the padding that closes the seams.
-        const slim = CUBE / 2 - 0.05, reach = (o: number, d: number) => [(o - slim) / d, (o + slim) / d] as const;
+        const slim = own - 0.05, reach = (o: number, d: number) => [(o - slim) / d, (o + slim) / d] as const;
         const [a1, a2] = reach(px, d.x), [b1, b2] = reach(py, d.y), [c1, c2] = reach(pz, d.z);
         const enter = Math.max(Math.min(a1, a2), Math.min(b1, b2), Math.min(c1, c2));
         if (enter < solid && enter <= Math.min(Math.max(a1, a2), Math.max(b1, b2), Math.max(c1, c2)) && !this.cut?.has(cell) && this.reachable(cell)) solid = enter;
@@ -979,12 +994,10 @@ export class Stage {
   /** Seen from afar a digit takes the room it needs to be read; closer up it stays small, and leaves the view to the rest. */
   private get readable() { return (2 * Math.tan((this.rig.camera.fov * Math.PI) / 360) * 14) / (this.size.h * SIZE * this.digits * INK); }
 
-  /** Every cube as last computed: place and size, turn, look, how solid it is by itself and how solid at least. */
+  /** Every cube as last computed: place and size, turn, look, and how solid it is at least. */
   private bricks = new Float32Array(0);
   private brickCount = 0;
   private through: { k: number; far: number; solid: number }[] = [];
-  /** How solid closed and flagged cubes are. A flag is settled, so it need not hide what is still open to question. */
-  private readonly clear = { cube: 1, flag: 0.4 };
   /** Cubes dissolve as the view moves up to them, so that zooming in leads into the block. 0 gone, 1 as solid as it gets. */
   private near(depth: number) { return smooth((depth / this.rig.closest - VEIL) * STEEP); }
   /** Hints and the keyboard cursor stay in sight wherever they are. */
@@ -1005,7 +1018,7 @@ export class Stage {
       const depth = (c[12]! - br[o]!) * c[8]! + (c[13]! - br[o + 1]!) * c[9]! + (c[14]! - br[o + 2]!) * c[10]!;
       if (depth < -1) continue;
       // The last trace of a cube goes just before the view passes through it.
-      const solid = Math.max(br[o + 13]!, 0.03 * smooth((depth - 1.2) / 1.2) + (br[o + 12]! - 0.03) * this.near(depth));
+      const solid = Math.max(br[o + 12]!, 0.03 * smooth((depth - 1.2) / 1.2) + 0.97 * this.near(depth));
       if (solid > 0.99) put(solids, ns++, k, 1);
       else if (solid > 0.004) this.through.push({ k, far: depth, solid });
     }
@@ -1072,12 +1085,11 @@ export class Stage {
       const gx = this.grid[G]! + (dims[0] - 1) / 2, gy = this.grid[G + 1]! + (dims[1] - 1) / 2, gz = this.grid[G + 2]! + (dims[2] - 1) / 2;
       occ[gx + 1 + W * (gy + 1 + H * (gz + 1))] = Math.min(255, s * s * 255 * occScale);
       if (s > 0.01) {
-        const o = nc++ * BRICK, fl = this.fl[k]!;
+        const o = nc++ * BRICK;
         br[o] = x; br[o + 1] = y; br[o + 2] = z; br[o + 3] = s;
         br[o + 4] = qx; br[o + 5] = qy; br[o + 6] = qz; br[o + 7] = qw;
-        br[o + 8] = fl; br[o + 9] = this.gl[k]!; br[o + 10] = this.tone[k]!; br[o + 11] = this.seed[k]!;
-        br[o + 12] = whole ? 1 : (1 - fl) * this.clear.cube + fl * this.clear.flag;
-        br[o + 13] = whole ? 1 : this.held(k) ? Math.min(1, this.gl[k]!) * 0.7 : 0;
+        br[o + 8] = this.fl[k]!; br[o + 9] = this.gl[k]!; br[o + 10] = this.tone[k]!; br[o + 11] = this.seed[k]!;
+        br[o + 12] = whole ? 1 : this.held(k) ? Math.min(1, this.gl[k]!) * 0.7 : 0;
       }
       const t = this.sn[k]!;
       if (t > 0.01 && this.value[k]) {
@@ -1104,7 +1116,7 @@ export class Stage {
           br[c] = x; br[c + 1] = y + hop + rising * rising * 3.4; br[c + 2] = z; br[c + 3] = size;
           br[c + 4] = 0; br[c + 5] = Math.sin(a); br[c + 6] = 0; br[c + 7] = Math.cos(a);
           br[c + 8] = 0; br[c + 9] = 0; br[c + 10] = 3; br[c + 11] = this.seed[k]!;
-          br[c + 12] = br[c + 13] = 1;
+          br[c + 12] = 1;
           continue;
         }
         const o = nm++ * 4;
