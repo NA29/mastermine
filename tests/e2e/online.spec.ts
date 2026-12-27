@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { app, visit } from './helpers';
+import { app, game, visit } from './helpers';
 
 const API = 'http://localhost:4210';
 /** Open every safe cube that is left, one move at a time, at a pace a person could manage. */
@@ -326,8 +326,11 @@ test('counts say what was played, never by whom, and stop when told to', async (
   await visit(page, { settings: quick });
   await start(page, 'medium');
   await clear(page, 0, 0.5);
+  // One click can open a lot, so this may be well past half.
+  const tenth = Math.floor((await game<number>(page, (g) => g.progress)) * 10);
+  expect(tenth).toBeGreaterThanOrEqual(5);
   await hide(true);
-  await expect.poll(() => sent.flatMap((s) => s.games)).toEqual([{ what: 'start', level: 'medium', tenth: 0 }, { what: 'left', level: 'medium', tenth: 5 }]);
+  await expect.poll(() => sent.flatMap((s) => s.games)).toEqual([{ what: 'start', level: 'medium', tenth: 0 }, { what: 'left', level: 'medium', tenth }]);
   await hide(false);
   await clear(page);
   await hide(true);
