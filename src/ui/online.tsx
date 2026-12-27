@@ -60,11 +60,12 @@ export function Daily() {
         <button class="key lead" onClick={() => session.daily()}>{waiting ? t('continue') : done || tried ? t('playAgain') : t('play')}</button>
       </div>
       <p class="say">{tried && !waiting ? t('notFirst') : t('dailyRules')}</p>
+      <h3>{t('boardToday')}</h3>
       <Choice label={t('boardToday')} value={when} options={[['today', t('todayTab')], ['yesterday', t('yesterday')]]} onPick={setWhen} />
       {b === 'offline' ? <p class="say">{t('offline')} <button class="link" onClick={() => void day.load(which)}>{t('retry')}</button></p>
         : typeof b !== 'object' ? <p class="say" role="status">{t('busy')}</p> : <>
           {b.you && when === 'today' && <Nick label={t('yourName')} onSave={async (n) => { const bad = await day.rename(which, n); return bad ? t(bad === 'name' ? 'nameRefused' : 'offline') : null; }} />}
-          <p class="say">{b.tried ? t('tally', { n: b.tried, m: b.cleared }) : t('nobody')}</p>
+          <p class="say">{b.cleared ? t('tally', { n: b.tried, m: b.cleared }) : t('nobody')}</p>
           {b.rows.length > 0 && <table class="ranks"><tbody>
             {b.rows.map((r, k) => <tr key={k} data-you={r.you}><td>{r.place}</td><th>{r.name || <i>{t('nameless')}</i>}{r.you && <small>{t('you')}</small>}</th><td>{exact(r.ms / 1000)}</td></tr>)}
             {b.you && !b.rows.some((r) => r.you) && <tr data-you="true"><td>{b.you.place}</td><th>{b.you.name || t('you')}</th><td>{exact(b.you.ms / 1000)}</td></tr>}
