@@ -108,6 +108,7 @@ async function boot() {
   };
   requestAnimationFrame(loop);
   document.body.classList.add('ready');
+  try { sessionStorage.removeItem('mastermine.tries'); } catch { /* fine */ }
   arrive();
   addEventListener('hashchange', arrive);
 

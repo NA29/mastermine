@@ -5,8 +5,8 @@
   Referrer-Policy: same-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
-/assets/*
-  Cache-Control: public, max-age=31536000, immutable
+# No long Cache-Control for /assets/*: it would also go out with a 404, and a browser that asked in the middle of an
+# update would then remember for a year that the game is missing. The service worker keeps the files anyway.
 
 # no-transform keeps Cloudflare from adding its analytics script to the page.
 /

@@ -9,7 +9,7 @@ const offline = (): Plugin => ({
   name: 'offline',
   apply: 'build',
   generateBundle(_o, bundle) {
-    const files = ['./', './icon.svg', './icon-192.png', './icon-512.png', './icon-180.png', './manifest.webmanifest',
+    const files = ['./', './recover.js', './icon.svg', './icon-192.png', './icon-512.png', './icon-180.png', './manifest.webmanifest',
       ...Object.keys(bundle).filter((f) => !f.endsWith('.html') && !f.endsWith('.map') && !f.endsWith('.woff')).map((f) => './' + f)];
     const version = createHash('sha256').update(files.join()).digest('hex').slice(0, 10);
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const CACHE = 'mastermine-${version}';

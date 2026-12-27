@@ -454,3 +454,15 @@ for (const mode of ['classic', 'sweep'] as const) test(`${mode}: what was aimed 
   expect(r.wrong).toEqual([]);
   expect(r.acts).toBeGreaterThan(20);
 });
+
+test('a page that comes before its files tries again, and a missing file is never remembered', async ({ page, request }) => {
+  let missing = 2;
+  await page.route('**/assets/index-*.js', (r) => (missing-- > 0 ? r.fulfill({ status: 404, body: '' }) : r.continue()));
+  await page.goto('/?test');
+  await page.waitForFunction(() => window.mastermine && document.body.classList.contains('ready'), null, { timeout: 15_000 });
+  expect(missing).toBeLessThan(0);
+  expect(await page.evaluate(() => sessionStorage.getItem('mastermine.tries'))).toBeNull();
+  const gone = await request.get('/assets/index-gone.js');
+  expect(gone.status()).toBe(404);
+  expect(gone.headers()['cache-control'] ?? '').not.toMatch(/immutable|max-age=[1-9]/);
+});
