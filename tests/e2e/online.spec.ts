@@ -1,5 +1,7 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { app, game, visit } from './helpers';
+import { createHmac, randomBytes } from 'node:crypto';
+import { expect, test, type APIRequestContext, type APIResponse, type Browser, type Page } from '@playwright/test';
+import type { OwnerBoard } from '../../src/admin/wire';
+import { app, game, pose, visit } from './helpers';
 
 const API = 'http://localhost:4210';
 /** Open every safe cube that is left, one move at a time, at a pace a person could manage. */
@@ -290,6 +292,7 @@ test('a room that never was', async ({ page }) => {
 });
 
 test('counts say what was played, never by whom, and stop when told to', async ({ page, request }) => {
+  await pose(page);
   const sent: any[] = [];
   await page.route('**/api/pulse', async (r) => { sent.push(r.request().postDataJSON()); await r.continue(); });
   const hide = (on: boolean) => page.evaluate((on) => { Object.defineProperty(document, 'hidden', { value: on, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, on);
@@ -316,7 +319,7 @@ test('counts say what was played, never by whom, and stop when told to', async (
   await page.waitForTimeout(400);
   expect(sent.length).toBe(n);
 
-  // The owner's page, and the numbers behind it.
+  // The numbers the owner sees.
   const total = async (what: string) => {
     const r = await request.post('/api/admin/stats', { headers: { origin: API, 'x-admin-key': 'test-key-for-tests' }, data: { days: 1 } });
     return ((await r.json()).rows as { what: string; level: string; detail: string; n: number }[]).filter((x) => `${x.what} ${x.level} ${x.detail}`.startsWith(what)).reduce((n, x) => n + x.n, 0);
@@ -327,17 +330,10 @@ test('counts say what was played, never by whom, and stop when told to', async (
   // A word that is not on the list is dropped.
   await request.post('/api/pulse', { headers: { origin: API }, data: { games: [], visit: { back: true, touch: true, from: 'https://example.com/me' }, first: 'me', broke: 'me' } });
   expect((await Promise.all(kinds.map(total))).map((n, k) => n - before[k]!)).toEqual([4, 2, 2, 2, 0]);
-  const bad = await request.post('/api/admin/stats', { headers: { origin: API, 'x-admin-key': 'guess' }, data: {} });
-  expect(bad.status()).toBe(401);
-  await page.goto('/admin');
-  await page.getByLabel('Admin key').fill('test-key-for-tests');
-  await page.getByRole('button', { name: 'Show' }).click();
-  await expect(page.getByRole('heading', { name: 'Where players leave' })).toBeVisible();
-  await expect(page.locator('table')).toContainText('medium');
-  await expect(page.locator('section', { hasText: 'Where visits come from' })).toContainText('reddit.com');
 });
 
 test('a device without 3D graphics is counted and told', async ({ page }) => {
+  await pose(page);
   const sent: any[] = [];
   await page.route('**/api/pulse', (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: {} }); });
   await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
@@ -351,6 +347,7 @@ test('do not track means not counted', async ({ browser }) => {
   const c = await browser.newContext(), page = await c.newPage();
   let sent = 0;
   await page.route('**/api/pulse', (r) => { sent++; return r.fulfill({ json: {} }); });
+  await pose(page);
   await page.addInitScript(() => Object.defineProperty(navigator, 'doNotTrack', { value: '1' }));
   await visit(page, { settings: quick });
   await start(page);
@@ -359,4 +356,110 @@ test('do not track means not counted', async ({ browser }) => {
   expect(sent).toBe(0);
   await page.evaluate(() => { window.mastermine.app.panel.value = 'privacy'; });
   await expect(page.getByText('Help improve the game')).toHaveCount(0);
+});
+
+test('neither a program nor the owner is counted', async ({ browser }) => {
+  for (const who of ['program', 'owner'] as const) {
+    const c = await browser.newContext(), page = await c.newPage(), sent: any[] = [];
+    await page.route('**/api/pulse', (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: {} }); });
+    if (who === 'owner') await pose(page);
+    await visit(page, { settings: quick, ...(who === 'owner' && { uncounted: true }) });
+    await start(page);
+    await page.waitForTimeout(3500);
+    await page.evaluate(() => { dispatchEvent(new Event('pagehide')); });
+    await page.waitForTimeout(400);
+    expect(sent).toEqual([]);
+    expect(await page.evaluate(() => [localStorage['mastermine.seen'], localStorage['mastermine.new']])).toEqual([undefined, undefined]);
+    if (who === 'owner') {
+      // Switched in another tab, it holds for this one at once, also for what was about to be sent.
+      const count = (on: boolean) => page.evaluate((on) => { if (on) localStorage.removeItem('mastermine.uncounted'); else localStorage['mastermine.uncounted'] = 'true'; }, on);
+      const leave = () => page.evaluate(() => { dispatchEvent(new Event('pagehide')); });
+      await count(true); await start(page, 'medium'); await count(false); await leave();
+      await count(true); await leave();
+      await page.waitForTimeout(400);
+      expect(sent).toEqual([]);
+      await start(page, 'hard'); await leave();
+      await expect.poll(() => sent.flatMap((s) => s.games).filter((g) => g.what === 'start')).toEqual([{ what: 'start', level: 'hard', tenth: 0 }]);
+    }
+    await c.close();
+  }
+});
+
+const KEY = 'test-key-for-tests';
+/** Each with an address of its own, so that one test's requests do not use up another's sixty a minute. Online, Cloudflare writes this header. */
+const owner = (request: APIRequestContext) => {
+  const ip = [10, ...randomBytes(3)].join('.');
+  return (path: string, data: unknown = {}, headers: Record<string, string> = {}) => request.post('/api/admin/' + path, { headers: { origin: API, 'cf-connecting-ip': ip, ...headers }, data });
+};
+
+test('the owner signs in once, and nobody else does', async ({ playwright }) => {
+  const request = await playwright.request.newContext({ baseURL: API }), ask = owner(request), key = { 'x-admin-key': KEY };
+  const says = async (r: APIResponse) => [r.status(), (await r.json()).error];
+  expect(await says(await ask('stats'))).toEqual([401, 'key']);
+  expect(await says(await ask('stats', {}, { 'x-admin-key': 'guess' }))).toEqual([401, 'key']);
+  for (const wrong of ['guess', '', KEY + ' ', 12, null, [KEY]]) expect(await says(await ask('open', { key: wrong }))).toEqual([401, 'key']);
+  expect(await says(await ask('open', { key: KEY }, { origin: 'https://elsewhere.example' }))).toEqual([403, 'origin']);
+  // The rate limit is for POST, so nothing else may tell a right key from a wrong one.
+  for (const k of [KEY, 'guess']) expect((await request.get('/api/admin/stats', { headers: { 'x-admin-key': k } })).status()).toBe(405);
+
+  const opened = await ask('open', { key: KEY }), set = opened.headers()['set-cookie']!;
+  expect(await opened.json()).toEqual({ ok: true });
+  expect(set).toMatch(/^admin=\d{13}\.[0-9a-f]{64}; Path=\/api\/admin; Max-Age=2592000; HttpOnly; SameSite=Strict$/);
+  expect(set).not.toContain(KEY);
+  const stats = await (await ask('stats', { days: 7 })).json();
+  expect(stats).toMatchObject({ days: 7, today: new Date().toISOString().slice(0, 10) });
+  expect(stats.first <= stats.today).toBe(true);
+  expect(await says(await ask('stats', {}, { origin: 'https://elsewhere.example' }))).toEqual([403, 'origin']);
+  for (const [asked, days] of [[0, 7], [-5, 1], [9999, 365], [2.7, 2], ['x', 7]]) expect((await (await ask('stats', { days: asked })).json()).days).toBe(days);
+  expect((await ask('nothing')).status()).toBe(404);
+
+  // A cookie of one's own making.
+  const seal = (until: number, k: string) => `admin=${until}.${createHmac('sha256', k).update(String(until)).digest('hex')}`, soon = Date.now() + 60_000, good = seal(soon, KEY);
+  const other = await playwright.request.newContext({ baseURL: API }), tries = owner(other);
+  expect((await tries('stats', {}, { cookie: good })).status()).toBe(200);
+  for (const cookie of [seal(Date.now() - 1000, KEY), seal(soon, 'the-key-before-this'), good.replace(String(soon), String(soon + 1)), good + '0', good.slice(0, -1), `admin=${soon}`, 'admin=', 'x' + good])
+    expect(await says(await tries('stats', {}, { cookie }))).toEqual([401, 'key']);
+
+  expect((await ask('shut')).headers()['set-cookie']).toMatch(/^admin=; Path=\/api\/admin; Max-Age=0;/);
+  expect(await says(await ask('stats'))).toEqual([401, 'key']);
+  expect((await ask('stats', {}, key)).status()).toBe(200);
+
+  // Nobody gets to guess for long, and then even the right key has to wait.
+  const guess = owner(other), all = await Promise.all(Array.from({ length: 70 }, () => guess('open', { key: 'guess' })));
+  expect(new Set(all.map((x) => x.status()))).toEqual(new Set([401, 429]));
+  expect(await says(await guess('open', { key: KEY }))).toEqual([429, 'slow']);
+  await Promise.all([request.dispose(), other.dispose()]);
+});
+
+test('the owner takes a name off the board, then the time', async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const name = 'Zed' + randomBytes(3).toString('hex'), ask = owner(request), key = { 'x-admin-key': KEY };
+  await visit(page, { settings: { ...quick, nick: name } });
+  await page.getByRole('button', { name: /Daily/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).last().click();
+  await expect.poll(() => page.evaluate(() => window.mastermine.app.run.value.ticket)).toMatch(/^[0-9a-f]{32}$/);
+  // Faster than any other test, so that this one is among the fifty that are shown.
+  await clear(page, 72);
+  await expect(page.getByText(/^Place \d+ of \d+ today/)).toBeVisible();
+  const day = await app<string>(page, 'today'), board = async (): Promise<OwnerBoard> => (await ask('board', { day }, key)).json();
+  const before = await board(), mine = before.rows.find((x) => x.name === name)!;
+  expect(before.day).toBe(day);
+  expect(Object.keys(mine).sort()).toEqual(['id', 'ms', 'name', 'place']);
+  const strike = async (data: object) => (await ask('strike', { day, id: mine.id, ...data }, key)).json();
+  expect(await strike({ whole: false })).toEqual({ changed: 1 });
+  expect(await strike({ whole: false })).toEqual({ changed: 0 });
+  expect((await board()).rows.find((x) => x.id === mine.id)).toEqual({ ...mine, name: '' });
+  expect(await strike({ whole: true })).toEqual({ changed: 1 });
+  expect(await strike({ whole: true })).toEqual({ changed: 0 });
+  const after = await board();
+  expect([after.tried, after.cleared]).toEqual([before.tried, before.cleared - 1]);
+  expect(after.rows.some((x) => x.id === mine.id)).toBe(false);
+
+  for (const bad of [{ whole: 'yes' }, { id: '1', whole: true }, { id: 1.5, whole: true }]) expect(await strike(bad)).toEqual({ error: 'shape' });
+  const at = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  for (const d of [at(2), at(-61), '2026-02-30', 'today', undefined]) {
+    expect(await (await ask('board', { day: d }, key)).json()).toEqual({ error: 'day' });
+    expect(await strike({ day: d, whole: true })).toEqual({ error: 'day' });
+  }
+  expect(await (await ask('board', { day: at(-58) }, key)).json()).toEqual({ day: at(-58), tried: 0, cleared: 0, rows: [] });
 });

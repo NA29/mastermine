@@ -58,6 +58,7 @@ It keeps anonymous daily totals and nothing about anybody. How that works, and h
     src/ui       menus and in-game controls.
     src/audio    sound synthesis.
     src/online   leaderboard, races, anonymous counts.
+    src/admin    the owner's page with the counts, built apart from the game.
     src/words.ts every text in the game.
     server       the Worker.
 

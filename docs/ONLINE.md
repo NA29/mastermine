@@ -20,7 +20,7 @@ every move at the end, and ranks the longer of two times: the one in the moves a
 seconds for slow connections). Pauses count. Moves that
 claim more time than has really passed are refused, as are ones faster than 70 ms each. This stops made-up times and
 thinking while the clock is stopped. It does
-not stop a program that plays, or someone who plays offline first; a name can be removed by the owner. Entries without a name are
+not stop a program that plays, or someone who plays offline first; the owner can remove a name, or the time with it, at `/admin`. Entries without a name are
 ranked as "No name". A day's board is deleted after 60 days.
 
 **Races.** 2 to 4 players, same board, same first cube. A mine costs 10 seconds, then the move is taken back. No hints.
@@ -31,12 +31,26 @@ come back. A room closes after 20 idle minutes.
 
 **Anonymous counts** are counters, not events: "Tuesday, medium block, touch: 14 started, 6 won". No identifier, no
 address, no cookie. For where a visit came from, the browser sends the name of the website, never
-the page (`src/online/source.ts`). Off with one switch, and off by itself when the browser asks not to be tracked.
+the page (`src/online/source.ts`). Off with one switch, and off by itself when the browser asks not to be tracked. Browsers
+driven by a program are not counted, nor is one where the owner has switched counting off at `/admin`. A day in the counts
+starts at midnight UTC.
+
+## The owner's page
+
+`/admin` shows the counts and the leaderboards. It lives in `src/admin`, apart from the game: `vite.admin.ts` builds it into the
+same `dist` afterwards, as `admin.html` and `desk/`, so the game's files and the list its service worker keeps do not change.
+`src/admin/wire.ts` is what page and server say to each other, `src/admin/figures.ts` all the arithmetic, with tests.
+
+The key is typed once. The server answers with a cookie that scripts cannot read, good for 30 days on that browser and signed with the
+key itself. So a new key locks every browser out at once, and there is no list of sign-ins anywhere. "Lock" only removes
+the cookie from the browser it is pressed in. Scripts send the key in an `x-admin-key` header instead, along with an `origin`
+header, as every request that is not a plain GET needs one. Guessing stops at 60 tries a minute per address.
 
 ## Running it
 
 `npm run preview` builds nothing; it serves `dist` with the whole server on http://localhost:4199.
 `npm run dev` does the same with live reload on http://localhost:5173.
+For `/admin` on your own machine, put `ADMIN_KEY=` and any 12 characters or more in `.dev.vars`, which git ignores.
 
 ## Putting it online
 
@@ -47,7 +61,7 @@ and Cloudflare makes the DNS record and the certificate. On a new computer, once
 npm run deploy
 ```
 
-`npx wrangler secret put ADMIN_KEY` changes the password of `/admin` (12 characters or more).
+`npx wrangler secret put ADMIN_KEY` changes the key of `/admin` (12 characters or more), and signs every browser out.
 
 Cloudflare adds its own analytics script to pages of a new domain. `no-transform` in `public/_headers` and
 `server/admin.ts` keeps it out, as the privacy page promises.

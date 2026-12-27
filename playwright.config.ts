@@ -15,12 +15,14 @@ export default defineConfig({
   use: { baseURL: url, trace: 'retain-on-failure', actionTimeout: 6000 },
   webServer: { command: 'node scripts/preview.mjs', env: { PORT: '4210', DATA: '.wrangler/test', ADMIN_KEY: 'test-key-for-tests' }, url, reuseExistingServer: true, timeout: 60_000 },
   projects: [
-    { name: 'chrome', testIgnore: /perf|touch|online|words/, use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1440, height: 900 }, launchOptions: gpu } },
+    { name: 'chrome', testIgnore: /perf|touch|online|words|admin/, use: { ...devices['Desktop Chrome'], channel: 'chrome', viewport: { width: 1440, height: 900 }, launchOptions: gpu } },
     { name: 'online', testMatch: /online|words/, use: { channel: 'chrome', viewport: { width: 1280, height: 800 }, launchOptions: gpu } },
     { name: 'webkit', testMatch: /play|smoke/, use: { ...devices['Desktop Safari'], ...quiet, viewport: { width: 1440, height: 900 } } },
     { name: 'firefox', testMatch: /smoke/, use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 800 } } },
     { name: 'phone', testMatch: /touch|smoke/, use: { ...devices['Pixel 7'], channel: 'chrome', launchOptions: gpu } },
     { name: 'iphone', testMatch: /smoke/, use: { ...devices['iPhone 14'], ...quiet } },
+    { name: 'admin', testMatch: /admin/, use: { channel: 'chrome', viewport: { width: 1280, height: 800 } } },
+    { name: 'admin-iphone', testMatch: /admin/, use: { ...devices['iPhone 14'], ...quiet } },
     { name: 'perf', testMatch: /perf/, use: { channel: 'chrome', viewport: { width: 1512, height: 900 }, deviceScaleFactor: 2, launchOptions: gpu } },
   ],
 });
