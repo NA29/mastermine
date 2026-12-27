@@ -84,7 +84,7 @@ export default {
     const url = new URL(req.url);
     // Only Cloudflare adds cf-ray, so this leaves the local server alone.
     if (url.protocol === 'http:' && req.headers.has('cf-ray')) return Response.redirect(url.href.replace('http:', 'https:'), 308);
-    if (url.pathname === '/admin') return page();
+    if (url.pathname === '/admin') return page(req, env);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try { return await route(req, env, url); } catch (e) {
       if (e instanceof Refuse) return json({ error: e.why }, e.status);

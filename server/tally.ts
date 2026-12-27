@@ -1,10 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
+import type { Count } from '../src/admin/wire';
 import type { Env } from './http';
 
-export type Count = { day: string; what: string; level: string; detail: string; n: number };
-
-/** How many sites one day can name. */
-const SITES = 300;
+/** How many sites one day can name, and how many the owner's page is told of. It has the number of visits to work out the rest. */
+const SITES = 300, TOLD = 200;
 
 /** Every anonymous total there is, in one place. Counters, not events: nothing here belongs to anyone. */
 export class Tally extends DurableObject<Env> {
@@ -20,7 +19,12 @@ export class Tally extends DurableObject<Env> {
       this.sql.exec('INSERT INTO tally VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET n = n + excluded.n', c.day, c.what, c.level, c.detail, c.n);
     }
   }
-  since(day: string): Count[] { return this.sql.exec<Count>('SELECT day, what, level, detail, n FROM tally WHERE day >= ?', day).toArray(); }
+  /** The totals from this day on, those of a period before it that are compared, and the first day there ever was one. */
+  since(day: string, earlier: string): { first: string | null; rows: Count[] } {
+    const { first } = this.sql.exec<{ first: string | null }>('SELECT min(day) first FROM tally').one();
+    return { first, rows: this.sql.exec<Count & Record<string, SqlStorageValue>>(`SELECT day, what, level, detail, n FROM tally WHERE (day >= ?1 AND what <> 'from') OR (day >= ?2 AND day < ?1 AND what IN ('visit', 'start'))
+      UNION ALL SELECT * FROM (SELECT max(day), what, level, detail, sum(n) n FROM tally WHERE day >= ?1 AND what = 'from' GROUP BY what, level, detail ORDER BY n DESC LIMIT ${TOLD})`, day, earlier).toArray() };
+  }
 }
 
 /** There is only one. */

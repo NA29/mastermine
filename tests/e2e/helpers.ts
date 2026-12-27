@@ -28,6 +28,9 @@ export async function dive(page: Page, level: 'Easy' | 'Medium' | 'Hard' = 'Easy
   await settle(page);
 }
 
+/** Browsers driven by a program are not counted. Tests about counting have to look like a person's. */
+export const pose = (page: Page) => page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }));
+
 /** A point on screen that really hits this cell, or null when something is in front of it. */
 export const aim = (page: Page, cell: number) => page.evaluate((c) => {
   const { stage } = window.mastermine, p = stage.project(c);

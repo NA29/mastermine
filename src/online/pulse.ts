@@ -1,3 +1,4 @@
+import { UNCOUNTED } from '../admin/wire';
 import * as a from '../app/session';
 import { readRaw, write } from '../app/store';
 import { source } from './source';
@@ -11,7 +12,8 @@ const quiet = () => {
 };
 /** The browser asks every site not to track. This would not, but the wish is clear enough. */
 export const muzzled = quiet();
-const allowed = () => a.settings.value.share && !muzzled;
+/** Browsers driven by a program are not players, and the owner's own can be left out. Asked each time: /admin may be open in another tab. */
+const allowed = () => a.settings.value.share && !muzzled && !navigator.webdriver && readRaw(UNCOUNTED) !== true;
 
 let games: Pulse['games'] = [], visit: Pulse['visit'], first: Pulse['first'], broke: Pulse['broke'], timer = 0;
 let failed = false;
@@ -20,9 +22,10 @@ function flush() {
   clearTimeout(timer);
   timer = 0;
   if (!games.length && !visit && !first && !broke) return;
-  const body = JSON.stringify({ games: games.slice(0, 40), visit, first, broke } satisfies Pulse);
-  games = games.slice(40);
+  const body = allowed() && JSON.stringify({ games: games.slice(0, 40), visit, first, broke } satisfies Pulse);
+  games = body ? games.slice(40) : [];
   visit = first = broke = undefined;
+  if (!body) return;
   // Leaves on its own even when the page is closing. If nobody is there to hear it, nothing is lost.
   try { navigator.sendBeacon(new URL('api/pulse', document.baseURI), new Blob([body], { type: 'application/json' })); } catch { /* fine */ }
 }
