@@ -97,6 +97,7 @@ export class Reticle extends Object3D {
 
   /** Forget everything at once, for a new board. */
   reset() { this.on = false; this.cell = -1; this.alpha = 0; this.visible = false; }
+  marks(cell: number) { return this.on && this.cell === cell; }
   /** Still on its way somewhere. Breathing does not count. */
   get busy() { return this.on ? this.alpha < 1 || Math.abs(this.speed) > 0.05 : this.alpha > 0; }
 

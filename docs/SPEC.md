@@ -42,7 +42,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R2.3 Touch: drag orbit, pinch zoom, tap acts with the chosen tool, hold does the other action.
 - R2.4 Keyboard: every action reachable, including moving a cursor through the lattice.
 - R2.5 A drag never opens a cube. A slow click always does. A tap that stops a spin does nothing else.
-- R2.6 A double-click counts once. A click counts for nothing while the view moves by itself, or on a cube that popped back a moment ago. Where a click lands always matches what is on screen, to the frame. A crack between cubes leads to the cube behind, which is then marked. Fingers are too wide for that and get the nearest cube.
+- R2.6 A double-click counts once. A click counts for nothing while the view moves by itself, or on a cube that popped back a moment ago. Where a click lands always matches what is on screen, to the frame. A crack between cubes leads to the cube behind (R3.11). Fingers are too wide for that and get the nearest cube.
 - R2.7 A new board started over an unfinished one can be undone.
 - R2.8 The page never scrolls, zooms, selects text or opens a context menu during play.
 
@@ -54,7 +54,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R3.4 Hints name the numbers that justify the move, in words, and put them on a plate. Red only ever means a flag; a hinted mine is a cube in the hint colour with a mine on it.
 - R3.5 No number is ever left out or faded because another stands in front of it. Near ones are drawn over far ones.
 - R3.10 Every cube keeps its size, flagged or not: size is what tells how far away something is. (Half-size flags were tried and read as distant ones.) Flags can be seen through, but only the nearest one is drawn, because a few layers of red are unreadable. Once no closed cube touches a flag, or any number beside it, it fades to a faint one and clicks go through it to whatever is behind. That it fades says nothing about whether it is right. A flag just placed is not clicked through until the pointer has left it.
-- R3.11 A cube pointed at behind others gets brackets at its corners, drawn over what covers it. They turn red with a flag, which then shows through.
+- R3.11 A cube pointed at of which less than a quarter shows gets brackets at its corners, drawn over what covers it. Any other only lights up. They turn red with a flag, which then shows through.
 - R3.9 Closed cubes are solid, until the view comes within reach. Then they dissolve, with their shade, and clicks pass through them. The middle of the block is solid at the closest zoom.
 - R3.8 Digits are pixel shapes with thin strokes, no taller than a third of a cube from afar and a fifth close up (more on phones), with a hairline and no glow: enough to part them from the room, not enough to notice on a cube.
 - R3.7 A number never changes size, whatever is hovered, hinted or in front of it.

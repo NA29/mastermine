@@ -184,6 +184,36 @@ test('a crack leads to the cube behind it, which shows its outline', async ({ pa
   await expect.poll(marks).toEqual({ on: true, red: 1, flag: true });
 });
 
+test('only a cube that hardly shows gets marks', async ({ page }) => {
+  await visit(page, { settings: quick });
+  await deal(page, 'hard', 555);
+  await work(page, 0.5);
+  await settle(page);
+  // Boards are random, so turn until both are in view. One with its middle covered but a face in plain view, and one of which only a strip shows.
+  const look = () => page.evaluate(() => {
+    const { stage, session } = window.determine, g = session.game, eye = stage.rig.camera.position, found: ({ x: number; y: number; c: number } | undefined)[] = [undefined, undefined];
+    for (let y = 150; y < 650; y += 2) for (let x = 300; x < 1000; x += 2) {
+      const pick = (x: number, y: number) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), c = pick(x, y);
+      if (c < 0 || g.state[c] || pick(x + 1, y) !== c || pick(x, y + 1) !== c || document.elementFromPoint(x, y)?.id !== 'stage') continue;
+      const d = eye.clone().sub(stage.place(stage.slot[c], eye.clone())).normalize(), covered = stage.ray(c, [d.x, d.y, d.z], true).length > 0, shows = stage.showing(stage.slot[c]);
+      if (covered && shows > 0.35) found[0] ??= { x, y, c };
+      if (shows > 0 && shows < 0.2) found[1] ??= { x, y, c };
+    }
+    return found;
+  });
+  let [plain, strip] = await look();
+  for (let k = 1; k < 8 && !(plain && strip); k++) {
+    await page.evaluate((k) => window.determine.stage.rig.face(k * 0.8, 0.5), k);
+    await settle(page);
+    [plain, strip] = await look();
+  }
+  const now = () => page.evaluate(() => { const { stage: s } = window.determine; return { cell: s.hovered, marks: s.reticle.on, lit: s.gl[s.slot[s.hovered]] > 0.5 }; });
+  await page.mouse.move(plain!.x, plain!.y);
+  await expect.poll(now).toEqual({ cell: plain!.c, marks: false, lit: true });
+  await page.mouse.move(strip!.x, strip!.y);
+  await expect.poll(now).toEqual({ cell: strip!.c, marks: true, lit: true });
+});
+
 test('numbers in front cover those behind, and none go missing', async ({ page }) => {
   await visit(page, { settings: quick });
   await dive(page, 'Hard');

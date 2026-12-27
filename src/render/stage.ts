@@ -15,6 +15,10 @@ import { LIFT, cubeFrag, cubeVert, mineFrag, mineVert, numberFrag, numberVert, r
 import { CUBES, type CubeId, type Theme } from './themes';
 
 export const CUBE = 0.9;
+/** A cube of which less than this shows gets marks when it is pointed at. */
+const HIDDEN_BELOW = 0.25;
+/** Points along each edge of a face when working out how much of it shows. */
+const SAMPLES = 6;
 const SPECK = 0.15;
 /** How solid a flag is, and one that is done with. */
 const FLAG_SOLID = 0.62, FLAG_FAINT = 0.08;
@@ -771,17 +775,54 @@ export class Stage {
     return out.set(this.grid[k * 3]! * pitch, this.grid[k * 3 + 1]! * pitch, this.grid[k * 3 + 2]! * pitch);
   }
 
-  /** A cube that is pointed at through a crack, or past another one, is marked over what covers it. */
+  /** A cube that is pointed at but hardly shows is marked over what covers it. Any other says enough by lighting up. */
   private trace(dt: number) {
     const i = this.hovered, k = this.slot[i] ?? -1, g = this.game!, flagged = g.state[i] === FLAGGED;
     let aim: Aim | null = null;
     if (i >= 0 && !this.byKey && this.focused < 0 && !this.ended && !this.blast && g.state[i] !== OPEN && (flagged || this.scT[k]! > 0.8)) {
-      const e = this.rig.camera.matrixWorld.elements, at = this.place(k, this.v);
-      const x = e[12]! - at.x, y = e[13]! - at.y, z = e[14]! - at.z, l = Math.hypot(x, y, z);
-      if (this.ray(i, [x / l, y / l, z / l], true).length)
-        aim = { cell: i, at, cube: CUBE, flagged, pressed: this.pressed === i, seed: this.seed[k]! };
+      // Marks that are there stay a little longer, so that they do not flicker while the block turns.
+      if (this.showing(k) < (this.reticle.marks(i) ? HIDDEN_BELOW + 0.05 : HIDDEN_BELOW))
+        aim = { cell: i, at: this.place(k, this.v), cube: CUBE, flagged, pressed: this.pressed === i, seed: this.seed[k]! };
     }
     this.reticle.update(dt, this.time, aim, (2 * Math.tan((this.rig.camera.fov * Math.PI) / 360)) / this.size.h, this.reducedMotion);
+  }
+
+  /** How much of a cube's outline is not covered by other cubes, from 0 to 1. */
+  private showing(k: number): number {
+    const e = this.rig.camera.matrixWorld.elements, eye = [e[12]!, e[13]!, e[14]!] as const, half = CUBE / 2, at = this.place(k, this.v).toArray();
+    const to = at.map((v, a) => v - eye[a]!), far = Math.hypot(...to);
+    // Only cubes that come close to the line of sight can be in the way.
+    const inWay: number[][] = [];
+    for (let o = 0; o < this.n; o++) {
+      const cell = this.cells[o]!;
+      if (o === k || this.game!.state[cell] === OPEN || this.done[o] || this.scT[o]! < 0.5) continue;
+      const c = [0, 1, 2].map((a) => this.grid[o * 3 + a]! * this.pitch - eye[a]!), along = (c[0]! * to[0]! + c[1]! * to[1]! + c[2]! * to[2]!) / far;
+      if (along <= 0 || along > far + CUBE || c[0]! ** 2 + c[1]! ** 2 + c[2]! ** 2 - along * along > 3 * CUBE * CUBE) continue;
+      if (!this.held(o) && this.near(-(c[0]! * e[8]! + c[1]! * e[9]! + c[2]! * e[10]!)) < 0.5) continue;
+      inWay.push(c);
+    }
+    if (!inWay.length) return 1;
+    let seen = 0, all = 0;
+    for (let a = 0; a < 3; a++) {
+      const side = -Math.sign(to[a]!), b = (a + 1) % 3, c = (a + 2) % 3;
+      // This face, seen from the front?
+      if (Math.abs(to[a]!) <= half) continue;
+      for (let m = 0; m < SAMPLES * SAMPLES; m++) {
+        const d = [0, 0, 0];
+        d[a] = to[a]! + side * half;
+        d[b] = to[b]! + (((m % SAMPLES) + 0.5) / SAMPLES - 0.5) * CUBE;
+        d[c] = to[c]! + ((Math.floor(m / SAMPLES) + 0.5) / SAMPLES - 0.5) * CUBE;
+        // A face at a slant takes up less of the view.
+        const share = Math.abs(d[a]!) / Math.hypot(...d) ** 3;
+        all += share;
+        if (!inWay.some((q) => {
+          let enter = 0, leave = 0.999;
+          for (let x = 0; x < 3; x++) { const p = (q[x]! - half) / d[x]!, r = (q[x]! + half) / d[x]!; enter = Math.max(enter, Math.min(p, r)); leave = Math.min(leave, Math.max(p, r)); }
+          return enter < leave;
+        })) seen += share;
+      }
+    }
+    return all ? seen / all : 1;
   }
 
   /**
