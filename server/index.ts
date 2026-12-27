@@ -82,6 +82,8 @@ async function route(req: Request, env: Env, url: URL): Promise<Response> {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // Only Cloudflare adds cf-ray, so this leaves the local server alone.
+    if (url.protocol === 'http:' && req.headers.has('cf-ray')) return Response.redirect(url.href.replace('http:', 'https:'), 308);
     if (url.pathname === '/admin') return page();
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
     try { return await route(req, env, url); } catch (e) {

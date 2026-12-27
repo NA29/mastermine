@@ -48,6 +48,9 @@ npm run deploy
 
 `npx wrangler secret put ADMIN_KEY` changes the password of `/admin` (12 characters or more).
 
+Cloudflare adds its own analytics script to pages of a new domain. `no-transform` in `public/_headers` and
+`server/admin.ts` keeps it out, as the privacy page promises.
+
 `"homepage"` in `package.json` is the address shared links use for their picture. `node scripts/share-image.mjs` draws that
 picture again, from the game, when its look changes.
 

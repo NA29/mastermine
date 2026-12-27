@@ -36,7 +36,16 @@ function arrive() {
   app.panel.value = 'challenge';
 }
 
+/** The real site over http would keep progress of its own, apart from https. The canonical link knows the real address. */
+function secure() {
+  const home = document.querySelector<HTMLLinkElement>('link[rel=canonical]')?.href;
+  if (location.protocol !== 'http:' || !home?.startsWith(`https://${location.host}/`)) return true;
+  location.replace(location.href.replace('http:', 'https:'));
+  return false;
+}
+
 async function boot() {
+  if (!secure()) return;
   // Show the title once, in its own letters.
   await Promise.race([document.fonts.load(`700 17px ${FONT}`), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
   let stage: Stage;

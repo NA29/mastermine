@@ -29,7 +29,7 @@ export function page() {
   const nonce = random();
   return new Response(HTML.replaceAll('NONCE', nonce), {
     headers: {
-      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex',
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store, no-transform', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex',
       'content-security-policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
     },
   });
