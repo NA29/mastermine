@@ -39,19 +39,18 @@ address, no cookie. Off with one switch, and off by itself when the browser asks
 
 ## Putting it online
 
-Needs a free Cloudflare account. Once:
+The game lives at https://mastermine.fun, a domain in the same Cloudflare account. `wrangler.jsonc` ties the two together,
+and Cloudflare makes the DNS record and the certificate. On a new computer, once: `npx wrangler login`. Then, each time:
 
 ```bash
-npx wrangler login
-npm run deploy                      # prints the address
-npx wrangler secret put ADMIN_KEY   # 12 characters or more; opens /admin
+npm run deploy
 ```
 
-Then, each time: `npm run deploy`.
+`npx wrangler secret put ADMIN_KEY` changes the password of `/admin` (12 characters or more).
 
-Put the address in `"homepage"` in `package.json`, such as `https://example.com`, and deploy again. Shared links need it
-to show their picture. `node scripts/share-image.mjs` draws that picture again, from the game, when its look changes.
+`"homepage"` in `package.json` is the address shared links use for their picture. `node scripts/share-image.mjs` draws that
+picture again, from the game, when its look changes.
 
-Settle the domain before inviting anyone: progress is kept by the browser, per address, and does not move along.
+Progress is kept by the browser, per address, and does not move along. So there is one address, and it should stay.
 Raise `BOARD_VERSION` in `src/core/version.ts` whenever the generator changes, or old links and the daily will disagree
 about where the mines are. A unit test fails when that is forgotten.

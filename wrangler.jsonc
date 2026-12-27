@@ -2,6 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mastermine",
   "main": "server/index.ts",
+  // One address only: progress is kept per address, so a second one would split it.
+  "routes": [{ "pattern": "mastermine.fun", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": ["/api/*", "/admin"] },
   "durable_objects": { "bindings": [{ "name": "DAILY", "class_name": "DailyBoard" }, { "name": "RACE", "class_name": "RaceRoom" }, { "name": "TALLY", "class_name": "Tally" }] },

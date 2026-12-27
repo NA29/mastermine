@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "description": "3D minesweeper you can always solve by logic",
-  "homepage": "",
+  "homepage": "https://mastermine.fun",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n game,server \"vite\" \"npm:server\"",
