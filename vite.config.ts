@@ -45,7 +45,8 @@ const share = (): Plugin => ({
 export default defineConfig({
   base: './',
   plugins: [preact(), offline(), share()],
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  // Not the usual 'assets': browsers that came by during an update on 27 December 2026 may remember files there as missing.
+  build: { target: 'es2022', assetsDir: 'files', chunkSizeWarningLimit: 900 },
   worker: { format: 'es' },
   // `npm run dev` runs the Worker next to this.
   server: { proxy: { '/api': { target: 'http://localhost:8787', ws: true } } },
