@@ -71,7 +71,7 @@ function Title() {
         <button class={`key ${run || !taught ? '' : 'lead'} ${taught ? 'wide' : ''}`} onClick={go('new')}><Icon name="flag" /><span>{t('newGame')}</span></button>
         <button class="key" onClick={go('daily')}>
           <b class="big n1">{+today.day.slice(-2)}</b>
-          <span>{t('daily')}<small>{a.dailyWaiting() ? t('inProgress', { time: a.formatTime(a.savedDaily.value!.seconds) }) : done ? (streak > 1 ? t('dayStreak', { time: a.formatTime(done.time), n: streak }) : a.formatTime(done.time)) : t(today.spec.shape)}</small></span>
+          <span>{t('daily')}<small>{a.dailyWaiting() ? t('inProgress') : done ? (streak > 1 ? t('dayStreak', { time: a.formatTime(done.time), n: streak }) : a.formatTime(done.time)) : t(today.spec.shape)}</small></span>
         </button>
         <button class="key" onClick={go('missions')}><b class="big n2">{cleared || MISSIONS.length}</b><span>{t('missions')}<small>{cleared ? t('ofDone', { n: MISSIONS.length }) : t('toClear')}</small></span></button>
         <button class="key" onClick={go('race')}><Icon name="race" /><span>{t('race')}<small>{t('raceSub')}</small></span></button>

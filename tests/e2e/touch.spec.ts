@@ -140,3 +140,33 @@ test('the block keeps up with the finger, and a flick soon comes to rest', async
   await page.waitForTimeout(300);
   expect(Math.abs((await yaw()) - rest)).toBeLessThan(0.02);
 });
+
+for (const [w, h] of [[320, 568], [375, 667], [393, 852], [852, 393], [1280, 800]] as const)
+  test(`the menu keeps its words inside the buttons at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await visit(page);
+    /** Words that stick out of their button, or were cut short to fit. */
+    const spilt = () => page.evaluate(() => [...document.querySelectorAll('.field .key')].flatMap((b) => {
+      const k = b.getBoundingClientRect(), r = document.createRange();
+      r.selectNodeContents(b);
+      const out = [...r.getClientRects()].some((c) => c.width > 0 && (c.left < k.left || c.right > k.right || c.top < k.top - 1 || c.bottom > k.bottom + 1));
+      return out || [...b.querySelectorAll('small')].some((s) => s.scrollWidth > s.clientWidth) ? [b.textContent] : [];
+    }));
+    expect(await spilt()).toEqual([]);
+    // A daily under way, with another game to go back to.
+    await page.evaluate(async () => { const { session: s } = window.mastermine, wait = () => new Promise((r) => setTimeout(r, 1200)); s.daily(); await wait(); const g = s.game; s.primary(g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c])); await wait(); s.free('custom', 'hourglass', 'sweep', { dims: [12, 12, 12], mines: 60 }); await wait(); s.primary(s.game.topo.cells[0]); await wait(); });
+    await page.reload();
+    await page.waitForFunction(() => window.mastermine && document.body.classList.contains('ready'));
+    await expect(page.getByRole('button', { name: /Daily.*In progress/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Continue/ })).toBeVisible();
+    expect(await spilt()).toEqual([]);
+  });
+
+test('the page behind the game takes the colour of the theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await visit(page);
+  const back = () => page.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).backgroundColor]);
+  expect(await back()).toEqual(['rgb(25, 27, 28)', 'rgb(25, 27, 28)']);
+  await page.evaluate(() => window.mastermine.app.set('theme', 'classic'));
+  await expect.poll(back).toEqual(['rgb(11, 130, 128)', 'rgb(11, 130, 128)']);
+});

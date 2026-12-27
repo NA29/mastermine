@@ -59,6 +59,7 @@ body {
   font: 500 16px/1.4 var(--sans); color: var(--ink); background: #0b8280;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
+@media (prefers-color-scheme: dark) { body { background: #191b1c; } }
 button, input { font: inherit; color: inherit; border-radius: 0; }
 button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
@@ -119,8 +120,9 @@ h1, h2, h3 { font-weight: 800; font-stretch: 112%; line-height: 1.1; letter-spac
 .field .row3 { grid-column: span 3; flex-direction: row; align-items: center; justify-content: flex-start; gap: 14px; }
 .field .icon { width: 30px; height: 30px; }
 .field .big { font-size: 33px; font-weight: 850; line-height: 0.92; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.field small { display: block; font-size: 14px; font-weight: 500; color: var(--soft); }
-.field .lead small { color: inherit; }
+.field span { max-width: 100%; }
+.field small { display: block; font-size: 14px; font-weight: 500; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field .lead small { color: inherit; } .field .row3 small { white-space: normal; }
 .n1 { color: var(--blue); } .n2 { color: var(--green); } .n3 { color: var(--red); } .n4 { color: var(--violet); }
 .field .key { animation: rise 0.3s var(--i, 0s) backwards; }
 

@@ -46,6 +46,15 @@ function secure() {
   return false;
 }
 
+/* Before anything else, so the page never shows in another theme's colours. Safari colours the strip behind the clock
+   like the page's background, other browsers use the meta tag. */
+effect(() => {
+  const t = THEMES[app.themeId.value], root = document.documentElement;
+  root.dataset.theme = t.id;
+  root.style.backgroundColor = document.body.style.backgroundColor = t.room[1];
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.room[1]);
+});
+
 async function boot() {
   if (!secure()) return;
   // Show the title once, in its own letters.
@@ -73,11 +82,6 @@ async function boot() {
   };
   app.session.attach(stage);
   startDaily(); race.startRace(); startPulse();
-  effect(() => {
-    const t = THEMES[app.themeId.value];
-    document.documentElement.dataset.theme = t.id;
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', t.room[1]);
-  });
   effect(() => { document.documentElement.dataset.calm = String(app.calm.value); });
   effect(() => { document.documentElement.dataset.screen = app.screen.value;
     document.documentElement.dataset.dock = String(app.dock.value);

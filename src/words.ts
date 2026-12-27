@@ -4,7 +4,7 @@ export const WORDS = {
 
   continue: 'Continue', learn: 'Learn to play', twoMinutes: 'Two minutes', newGame: 'New game', daily: 'Daily', missions: 'Missions',
   race: 'Race', raceSub: 'With friends', stats: 'Stats', settings: 'Settings', help: 'How to play', soundOn: 'Sound on', soundOff: 'Sound off',
-  mute: 'Mute', unmute: 'Unmute', inProgress: 'In progress, {time}', dayStreak: '{time}, day {n}', ofDone: 'of {n} done', toClear: 'to clear', play: 'Play',
+  mute: 'Mute', unmute: 'Unmute', inProgress: 'In progress', dayStreak: '{time}, day {n}', ofDone: 'of {n} done', toClear: 'to clear', play: 'Play',
 
   easy: 'Easy', medium: 'Medium', hard: 'Hard', custom: 'Custom', customSize: '4 to 12', classic: 'Classic', defuseMode: 'Defuse',
   block: 'Block', shell: 'Hollow', sphere: 'Sphere', diamond: 'Diamond', pyramid: 'Pyramid', ring: 'Ring', cross: 'Cross', wave: 'Wave',
