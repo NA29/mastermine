@@ -234,7 +234,7 @@ h1, h2, h3 { font-weight: 800; font-stretch: 112%; line-height: 1.1; letter-spac
 .shapes { display: grid; grid-template-columns: repeat(6, 1fr); }
 .shapes .key { flex-direction: column; gap: 2px; padding: 8px 4px 9px; font-size: 14px; }
 .shapes .thumb { width: min(56px, 100%); }
-.thumb { display: block; aspect-ratio: 1; overflow: visible; }
+.thumb { display: block; width: 100%; aspect-ratio: 1; overflow: visible; }
 .thumb path { stroke: var(--ink); stroke-width: 0.09; stroke-linejoin: round; }
 .thumb .t { fill: var(--land); } .thumb .l { fill: var(--land-l); } .thumb .r { fill: var(--land-r); }
 .launch { display: flex; align-items: center; justify-content: space-between; gap: 16px; position: sticky; bottom: -20px; margin: 0 -20px -20px; padding: 10px 20px 16px; background: var(--face); border-top: 1px solid var(--line); }

@@ -17,3 +17,23 @@ test('starts, opens a cube, shows every sheet, without errors', async ({ page })
   await settle(page);
   expect(errors).toEqual([]);
 });
+
+// Safari gives a picture without a width the whole row, and the words end up on top of it.
+test('pictures of blocks stay beside their words', async ({ page }) => {
+  await visit(page, { taught: { yes: true } });
+  const apart = async (sheet: string) => {
+    const [thumb, words] = [page.locator(`${sheet} > .thumb`), page.locator(`${sheet} > div`).first()];
+    await expect(thumb).toBeVisible();
+    const [a, b] = [(await thumb.boundingBox())!, (await words.boundingBox())!];
+    expect(a.width).toBeGreaterThan(50);
+    expect(a.x + a.width).toBeLessThanOrEqual(b.x);
+  };
+  await page.getByRole('button', { name: 'Daily' }).first().click();
+  await apart('.today');
+  await page.evaluate(() => {
+    const { app } = window.mastermine;
+    app.challenge.value = { name: 'Ada', seconds: 61, spec: { shape: 'block', dims: [7, 7, 7], mines: 40, mode: 'classic', seed: 1, noGuess: true } };
+    app.panel.value = 'challenge';
+  });
+  await apart('.duel');
+});
