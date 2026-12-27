@@ -126,7 +126,7 @@ function Hud() {
               <button class="key" data-down={a.tool.value === 'mark'} role="radio" aria-checked={a.tool.value === 'mark'} tabIndex={a.tool.value === 'mark' ? 0 : -1} title={t('toSwitch', { tool: mark })} onClick={pick('mark')}><Icon name={sweep ? 'defuse' : 'flag'} /><span>{mark}</span></button>
             </div>
             <button class="key aid" data-down={a.spread.value > 0} aria-pressed={a.spread.value > 0} title={t('spreadTip')} onClick={() => session.setSpread(a.spread.value ? 0 : 0.7)}><Icon name="spread" /><span>{t('spread')}</span></button>
-            {!racing && <button class="key aid" title={t('hintTip')} onClick={() => session.askHint()}><Icon name="hint" /><span>{t('hint')}</span></button>}
+            {!a.bare.value && <button class="key aid" title={t('hintTip')} onClick={() => session.askHint()}><Icon name="hint" /><span>{t('hint')}</span></button>}
           </div>
         )}
       </div>
@@ -239,7 +239,7 @@ function Outcome() {
       })}
       <div class="acts">
         {!r.won && !a.revealed.value && <>
-          <button onClick={() => session.rewind()}><Icon name="back" />{t('takeBack')}</button>
+          {!a.bare.value && <button onClick={() => session.rewind()}><Icon name="back" />{t('takeBack')}</button>}
           {k.kind !== 'tutorial' && !a.verdict.value && <button onClick={() => session.couldI()}><Icon name="hint" />{t('couldI')}</button>}
           <button onClick={() => session.showMines()}>{t('showMines')}</button>
         </>}

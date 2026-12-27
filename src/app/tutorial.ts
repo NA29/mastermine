@@ -1,4 +1,4 @@
-import { FLAGGED, type BoardSpec, type Game } from '../core/game';
+import { FLAGGED, HIDDEN, type BoardSpec, type Game } from '../core/game';
 import { t } from '../i18n';
 import type { Tone } from '../render/stage';
 
@@ -16,10 +16,10 @@ export interface Lesson {
 export const TUTORIAL_START = 63;
 
 const settled = (g: Game) => g.topo.cells.filter((c) => g.canMarkAll(c)).sort((a, b) => g.values[a]! - g.values[b]! || g.hiddenAround(a).length - g.hiddenAround(b).length);
-const chords = (g: Game) => g.topo.cells.filter((c) => g.canChord(c)).sort((a, b) => g.hiddenAround(b).length - g.hiddenAround(a).length);
+const ready = (g: Game) => g.topo.cells.filter((c) => g.canChord(c)).sort((a, b) => g.hiddenAround(a).length - g.hiddenAround(b).length);
 
-/** The number the player is being asked to open around. */
-let ready = -1;
+/** The cubes the player is being asked to open. */
+let rest: number[] = [], around = -1;
 
 const lessons: Lesson[] = [
   { id: 1, done: (_g, _f, orbited) => orbited },
@@ -36,8 +36,16 @@ const lessons: Lesson[] = [
   },
   {
     id: 5,
-    goal: (g) => { const n = chords(g)[0]; ready = n ?? -1; return n === undefined ? null : { cells: g.hiddenAround(n), because: [n], tone: 'safe' }; },
-    done: (g) => ready < 0 || !g.canChord(ready),
+    // Stays with the number it started with until everything around that one is open.
+    goal: (g) => {
+      if (!rest.some((c) => g.state[c] === HIDDEN)) rest = [];
+      const n = rest.length ? around : ready(g)[0];
+      if (n === undefined) return null;
+      around = n;
+      rest = g.hiddenAround(n);
+      return { cells: rest, because: [n], tone: 'safe' };
+    },
+    done: (g) => !rest.some((c) => g.state[c] === HIDDEN),
   },
   { id: 6, done: () => false },
 ];

@@ -102,8 +102,10 @@ describe('tutorial', () => {
     g.mark(f.cells[0]!);
     expect(flag!.done(g, -1, false)).toBe(true);
     const c = chord!.goal!(g)!;
-    expect(c.cells.length).toBeGreaterThan(3);
-    g.chord(c.because[0]!);
+    expect(c.cells.length).toBeGreaterThan(0);
+    // The number stays the same until the last cube around it is open.
+    while (chord!.goal!(g)?.because[0] === c.because[0]) { expect(chord!.done(g, -1, false)).toBe(false); g.open(chord!.goal!(g)!.cells[0]!); }
+    expect(g.hiddenAround(c.because[0]!)).toEqual([]);
     expect(g.status).toBe('playing');
     for (let k = 0; k < 100 && !g.over; k++) { const h = hint(g); if (h.kind === 'safe') g.open(h.cells[0]!); else g.mark(h.cells[0]!); }
     expect(g.status).toBe('won');

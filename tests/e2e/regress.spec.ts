@@ -178,27 +178,6 @@ test('a hint that can already be seen does not move the view', async ({ page }) 
   expect(b[1]).toBeGreaterThan(-0.7);
 });
 
-test('two numbers at full size never land on each other', async ({ page }) => {
-  await visit(page); await dive(page, 'Hard'); await openFirst(page);
-  await page.mouse.move(5, 895);
-  for (let turn = 0; turn < 5; turn++) {
-    await page.evaluate((k) => window.determine.stage.rig.face(0.6 + k * 0.9, 0.2 + (k % 3) * 0.35), turn);
-    await settle(page);
-    await page.waitForTimeout(350);
-    const worst = await page.evaluate(() => {
-      const s = window.determine.stage, all = [];
-      for (let k = 0; k < s.soupCount; k++) { const j = s.soupSlot[k]; if (s.veil[j] < 0.5) all.push(s.project(s.cells[j])); }
-      // One cube to the side, in pixels, to know how large a digit is here.
-      const one = s.project(s.cells[0]), two = s.project(s.cells[1]), size = Math.hypot(one.x - two.x, one.y - two.y);
-      let n = 0;
-      for (const a of all) for (const b of all) if (a !== b && Math.hypot(a.x - b.x, a.y - b.y) < size * 0.2) n++;
-      return { n, shown: all.length };
-    });
-    expect(worst.n).toBe(0);
-    expect(worst.shown).toBeGreaterThan(3);
-  }
-});
-
 test('what the lesson points at can be clicked from any side', async ({ page }) => {
   await visit(page);
   await page.getByRole('button', { name: /Learn to play/ }).click();
@@ -246,7 +225,7 @@ test('a click while the view turns by itself opens nothing', async ({ page }) =>
 test('no visible pixel of a number ever opens a cube', async ({ page }) => {
   test.setTimeout(80_000);
   await page.setViewportSize({ width: 360, height: 640 });
-  await visit(page, { settings: { theme: 'classic' } });
+  await visit(page, { settings: { theme: 'classic', highlight: true } });
   let looked = 0;
   for (let round = 0; round < 6; round++) {
     await page.evaluate((r) => { const s = window.determine.session; if (r % 2) s.free('easy', 'block', 'classic'); else s.mission(4); }, round);

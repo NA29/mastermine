@@ -33,6 +33,7 @@ for (const lang of Object.keys(first)) test(`${lang} fits everywhere`, async ({ 
       const { app } = window.determine;
       app.own.value = { ...app.own.value, stars, seconds: 99999, cubes: 123456, entries: { 'medium hourglass sweep': { played: 888, won: 777, best: 3725, streak: 5, bestStreak: 55, speed: 1.2, thrift: 1.04 } }, dailies: { [app.today.value]: { time: 754, clean: true } } };
       app.saved.value = null;
+      app.set('highlight', true); app.set('competitive', true);
     }, Object.fromEntries(Array.from({ length: 11 }, (_, k) => [k + 1, 2])));
     await look('title');
     for (const p of ['new', 'missions', 'stats', 'settings', 'help', 'daily', 'race', 'privacy']) {
@@ -40,7 +41,7 @@ for (const lang of Object.keys(first)) test(`${lang} fits everywhere`, async ({ 
       await page.waitForTimeout(120);
       await look(p);
     }
-    await page.evaluate(() => { window.determine.app.panel.value = null; const { session } = window.determine; session.free('medium', 'hourglass', 'sweep'); session.primary(session.game.topo.cells[3]); });
+    await page.evaluate(() => { window.determine.app.panel.value = null; window.determine.app.set('competitive', false); window.determine.app.set('highlight', false); const { session } = window.determine; session.free('medium', 'hourglass', 'sweep'); session.primary(session.game.topo.cells[3]); });
     await expect.poll(() => app(page, 'status')).toBe('playing');
     await page.evaluate(() => { window.determine.app.gap.value = -128; });
     await look('playing');

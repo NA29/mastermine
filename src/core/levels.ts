@@ -6,7 +6,7 @@ export type LevelId = 'easy' | 'medium' | 'hard';
 export const LEVELS: Record<LevelId, { dims: Dims; density: number }> = {
   easy: { dims: [5, 5, 5], density: 10 / 125 },
   medium: { dims: [7, 7, 7], density: 33 / 343 },
-  hard: { dims: [10, 10, 10], density: 0.125 },
+  hard: { dims: [10, 10, 10], density: 0.099 },
 };
 
 /** Shapes hold fewer cubes than their box, so mines follow density. */

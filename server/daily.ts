@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { BoardSpec } from '../src/core/game';
 import { generate } from '../src/core/generator';
 import { daily } from '../src/core/levels';
-import { MAX_STEPS, isStep, replay, type Step } from '../src/core/replay';
+import { MAX_STEPS, byNumber, isStep, replay, type Step } from '../src/core/replay';
 import { topology } from '../src/core/topology';
 import type { DayBoard } from '../src/online/wire';
 import { random, type Env } from './http';
@@ -63,7 +63,7 @@ export class DailyBoard extends DurableObject<Env> {
     const played = replay(spec, mines, start, steps as Step[]);
     if (!played) return { refused: 'moves' };
     if (!played.won) return { ok: true };
-    if (!played.clean) return { refused: 'help' };
+    if (!played.clean || (steps as Step[]).some(byNumber)) return { refused: 'help' };
     if (played.ms < played.moves * QUICKEST) return { refused: 'speed' };
     // Moves cannot have taken longer than the time there was. This makes even a program wait as long as it claims.
     if (played.ms > now - t.begun + GRACE) return { refused: 'clock' };

@@ -165,6 +165,8 @@ test('the daily refuses made-up results', async ({ page, request }) => {
   expect(await attempt((s) => paced(90)(s.slice(1)))).toBe('moves');
   expect(await attempt((s) => { const x = paced(90)(s); [x[2], x[3]] = [x[3]!, x[2]!]; return x; })).toBe('moves');
   expect(await attempt((s) => [...paced(90)(s).slice(0, 2), [180, 5, -1], ...s.slice(2).map(([, a, c], k) => [180 + k * 90, a, c])])).toBe('help');
+  // Moves on a number are for games that are not compared.
+  expect(await attempt((s) => { s.splice(1, 0, [0, 1, s[1]![2]!], [0, 1, s[1]![2]!]); return paced(90)(s); })).toBe('speed');
   expect(await attempt(() => 'all of them')).toBe('moves');
   expect(await attempt(() => Array(7000).fill([0, 1, 5]))).toBe('moves');
   expect(await attempt((s) => s, true)).toBe('ticket');

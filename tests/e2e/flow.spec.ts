@@ -23,7 +23,8 @@ test('the lesson teaches, step by step, to the end', async ({ page }) => {
   expect(await page.evaluate(() => [...window.determine.stage.hintCells])).toEqual([mine]);
   await click(mine, 'right');
   await title('Open the rest');
-  await click(await page.evaluate(() => [...window.determine.stage.hintBecause][0]));
+  const rest = () => page.evaluate(() => [...window.determine.stage.hintCells] as number[]);
+  for (let k = 0; k < 9 && (await page.getByRole('heading', { name: 'Open the rest' }).count()); k++) await click((await rest())[0]!);
   await title('Finish the block');
   expect(await app(page, 'status')).toBe('playing');
   await page.keyboard.press('h');

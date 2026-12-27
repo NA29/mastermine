@@ -215,15 +215,13 @@ export const LIFT = 1.3;
 export const numberVert = /* glsl */ `
   #define LIFT ${LIFT.toFixed(2)}
   in vec4 iPos;   // xyz, scale
-  in vec4 iLook;  // value, emphasis (0.5 noticed, 1 in question), flip, how far it has stepped back
+  in vec4 iLook;  // value, emphasis (0.5 noticed, 1 in question), flip, unused
   uniform float uSize;
   out vec2 vUv;
   out float vDist;
   flat out float vValue;
   flat out float vEmph;
-  flat out float vVeil;
   void main() {
-    vVeil = iLook.w;
     vUv = position.xy + 0.5;
     vValue = iLook.x;
     vEmph = iLook.y;
@@ -245,7 +243,6 @@ export const numberFrag = /* glsl */ `
   in float vDist;
   flat in float vValue;
   flat in float vEmph;
-  flat in float vVeil;
   uniform sampler2D uAtlas;
   uniform vec2 uGrid;
   uniform vec3 uColors[9];
@@ -275,7 +272,7 @@ export const numberFrag = /* glsl */ `
     vec3 back = mix(uHalo, uSafe, asked);
     float f = min(0.55, fogAt(vDist) * 1.7) * (1.0 - vEmph * 0.8);
     vec3 col = mix(mix(back, uFogColor, f), mix(color, uFogColor, f * 0.75), ink);
-    pc_fragColor = vec4(col, halo * (1.0 - 0.68 * min(vVeil, 1.0)) * (1.0 - clamp(vVeil - 1.0, 0.0, 1.0)));
+    pc_fragColor = vec4(col, halo);
     #include <colorspace_fragment>
   }
 `;

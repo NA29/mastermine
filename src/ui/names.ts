@@ -12,7 +12,9 @@ export function blockName(level: string, shape: ShapeId, mode: Mode | string) {
 /** The name of a block set up by the player, from the key its stats are kept under. */
 export function keyName(key: string) {
   const [level, shape, ...rest] = key.split(' ') as [LevelId | 'custom', ShapeId, ...string[]];
-  return blockName(level === 'custom' ? (rest[0] ?? '').replaceAll('x', '×') : t(level), shape, rest.at(-1) ?? 'classic');
+  const strict = rest.at(-1) === 'strict' && !!rest.pop();
+  const name = blockName(level === 'custom' ? (rest[0] ?? '').replaceAll('x', '×') : t(level), shape, rest.at(-1) ?? 'classic');
+  return strict ? t('strictName', { name }) : name;
 }
 export const missionName = (id: number) => t(`m${id}` as Key);
 

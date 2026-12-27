@@ -72,7 +72,8 @@ export function NewGame() {
   const { noGuess } = a.settings.value;
   const cap = useMemo(() => fairCap(topo, noGuess), [topo, noGuess]);
   const mines = spec?.mines ?? Math.min(wanted, cap);
-  const best = level === 'custom' ? null : a.log.value.entries[`${level} ${shape} ${mode}`]?.best;
+  const { competitive } = a.settings.value;
+  const best = level === 'custom' ? null : a.log.value.entries[`${level} ${shape} ${mode}${competitive ? ' strict' : ''}`]?.best;
   // Where every cube touches every other, there is nothing to work out.
   const tiny = cells < 12;
   const start = () => !tiny && session.free(level, shape, mode, { dims, mines });
@@ -80,6 +81,8 @@ export function NewGame() {
     <form class="newgame" onSubmit={(e) => { e.preventDefault(); start(); }}>
       <Choice label={t('rules')} value={mode} options={[['classic', t('classic')], ['sweep', t('defuseMode')]]} onPick={setMode} />
       <p class="say">{t(mode === 'classic' ? 'rulesClassic' : 'rulesDefuse')}</p>
+      <Choice label={t('style')} value={competitive ? 'strict' : 'normal'} options={[['normal', t('normal')], ['strict', t('competitive')]]} onPick={(v) => a.set('competitive', v === 'strict')} />
+      <p class="say">{t(competitive ? 'competitiveAbout' : 'normalAbout')}</p>
       <Choice label={t('size')} value={level} options={[['easy', t('easy'), '5×5×5'], ['medium', t('medium'), '7×7×7'], ['hard', t('hard'), '10×10×10'], ['custom', t('custom'), t('customSize')]]} onPick={setLevel} />
       {level === 'custom' && (
         <div class="custom">
@@ -224,9 +227,14 @@ export function Settings() {
       <Row name={t('turnSpeed')}><Slider hide label={t('turnSpeed')} min={0.4} max={2} step={0.1} value={s.sensitivity} show={`${Math.round(s.sensitivity * 100)}%`} onInput={(v) => a.set('sensitivity', v)} /></Row>
       <h3>{t('play')}</h3>
       <Toggle k="noGuess" name={t('noGuess')} about={t('noGuessAbout')} />
-      <Toggle k="zoomNumbers" name={t('zoomNumbers')} about={t(a.pointer.value === 'touch' ? 'zoomTouch' : 'zoomClick')} />
       <Toggle k="plainNumbers" name={t('plain')} about={t('plainAbout')} />
       <Toggle k="pace" name={t('pace')} about={t('paceAbout')} />
+      <h3>{t('numberHelp')}</h3>
+      <p class="say">{t('numberHelpAbout')}</p>
+      <Toggle k="tidy" name={t('tidy')} about={t('tidyAbout')} />
+      <Toggle k="highlight" name={t('highlight')} about={t('highlightAbout')} />
+      {s.highlight && <Toggle k="zoomNumbers" name={t('zoomNumbers')} about={t(a.pointer.value === 'touch' ? 'zoomTouch' : 'zoomClick')} />}
+      <Row name={t('around')} about={t('aroundAbout')}><Choice label={t('around')} value={s.around} options={[['off', t('off')], ['click', t('onClick')], ['flag', t('onFlag')]]} onPick={(v) => a.set('around', v)} /></Row>
       <h3>{t('soundMotion')}</h3>
       <Row name={t('volume')}><Slider hide label={t('volume')} min={0} max={1} step={0.05} value={s.volume} show={`${Math.round(s.volume * 100)}%`} onInput={(v) => { a.set('volume', v); sound.tick(); }} /></Row>
       {'vibrate' in navigator && a.coarse.value && <Toggle k="haptics" name={t('vibration')} />}
@@ -266,13 +274,13 @@ const K = ({ children }: { children: string }) => <kbd>{children}</kbd>;
 
 export function Help() {
   const [dev, setDev] = useState(a.pointer.value);
-  const touch = dev === 'touch';
+  const touch = dev === 'touch', { highlight } = a.settings.value;
   const rows: [Key, ComponentChildren][] = touch ? [
-    ['turn', t('kDrag')], ['kZoomSlide', t('kTwoFingers')], ['open', t('kTap')], ['flag', t('kHoldFlag')], ['kSee', t('kTapIt')], ['kZoomNumber', t('kHoldIt')],
+    ['turn', t('kDrag')], ['kZoomSlide', t('kTwoFingers')], ['open', t('kTap')], ['flag', t('kHoldFlag')], ...(highlight ? [['kSee', t('kTapIt')], ['kZoomNumber', t('kHoldIt')]] as [Key, string][] : []),
   ] : [
     ['turn', t(dev === 'trackpad' ? 'kSwipe' : 'kDrag')], ['zoom', t(dev === 'trackpad' ? 'kPinch' : 'kWheel')], ['kSlide', t('kShiftDrag')],
     ['open', <>{t('kClickOr')} <K>{t('kSpace')}</K></>], ['flag', <>{t(dev === 'trackpad' ? 'kTwoClickOr' : 'kRightOr')} <K>F</K></>],
-    ['kSee', t('kPoint')], ['kZoomNumber', <K>Z</K>], ['spread', <K>X</K>], ['hint', <K>H</K>], ['kRecentre', <K>C</K>], ['newBoard', <K>N</K>], ['mute', <K>M</K>],
+    ...(highlight ? [['kSee', t('kPoint')], ['kZoomNumber', <K>Z</K>]] as [Key, ComponentChildren][] : []), ['kBehind', t('kCrack')], ['spread', <K>X</K>], ['hint', <K>H</K>], ['kRecentre', <K>C</K>], ['newBoard', <K>N</K>], ['mute', <K>M</K>],
     ['kTurnKeys', <><K>W</K> <K>A</K> <K>S</K> <K>D</K></>], ['kMove', t('kArrows')],
   ];
   return (
@@ -280,7 +288,7 @@ export function Help() {
       <ul class="rules">
         <li><span class="cell cube" /><p>{t('howRules1')}</p></li>
         <li><span class="cell well n1"><Digit n={1} /></span><p>{t('howRules2')}</p></li>
-        <li><span class="cell well n3"><Digit n={3} /></span><p>{t(touch ? 'howRules3touch' : 'howRules3click')}</p></li>
+        <li><span class="cell well n3"><Digit n={3} /></span><p>{t('howRules3')}</p></li>
         <li><span class="cell cube flagged"><Icon name="flag" /></span><p>{t('howRules4')}</p></li>
         <li><span class="cell well" /><p>{t('howRules5')}</p></li>
         <li><span class="cell cube"><Icon name="defuse" /></span><p>{t('howRules6')}</p></li>

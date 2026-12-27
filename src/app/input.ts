@@ -53,7 +53,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     const r = canvas.getBoundingClientRect();
     return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2];
   };
-  const pick = (x: number, y: number) => stage.pick(...ndc(x, y));
+  const pick = (x: number, y: number, blunt = false) => stage.pick(...ndc(x, y), blunt);
   const playing = () => screen.value === 'play' && !panel.value && !blind.value;
   const speed = () => (4.6 / Math.min(innerWidth, innerHeight * 1.2)) * settings.value.sensitivity * Math.max(0.4, Math.min(1, 1 / rig.zoomLevel) ** 0.6);
 
@@ -106,7 +106,7 @@ export function bindInput(canvas: HTMLCanvasElement, stage: Stage, ring: HTMLEle
     // Catching a spinning block should not also open whatever was under the finger.
     mode = wasSpinning ? 'spent' : 'maybe';
     if (mode === 'spent') return;
-    downOn = pick(e.clientX, e.clientY);
+    downOn = pick(e.clientX, e.clientY, e.pointerType === 'touch');
     if (downOn >= 0) { stage.press(downOn); tense.value = true; }
     if (e.pointerType !== 'mouse' && downOn >= 0) {
       ring.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;

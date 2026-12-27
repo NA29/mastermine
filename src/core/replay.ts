@@ -9,6 +9,9 @@ export type Step = [t: number, act: number, cell: number];
 
 export const MAX_STEPS = 6000;
 
+/** Moves on a number instead of a cube. They do the player's counting, so nothing that is compared allows them. */
+export const byNumber = ([, act]: Step) => ACTS[act] === 'chord' || ACTS[act] === 'markAll';
+
 export function apply(g: Game, act: Act, cell: number): Move {
   switch (act) {
     case 'open': return g.open(cell);

@@ -44,7 +44,8 @@ function play(spec: BoardSpec, start: number, slip = 0) {
 
 describe('the same seed gives the same board everywhere', () => {
   // If this fails, a change moved mines: old links, saved dailies and running leaderboards no longer fit.
-  // Raise BOARD_VERSION, then put the new numbers here.
+  // Raise BOARD_VERSION, then put the new numbers here. Easy, medium and hard may also change because the number of
+  // mines was changed on purpose. Links and replays carry that number, so then the version can stay.
   it('boards of this version have not changed', () => {
     const sum = (specs: [BoardSpec, number][]) => hash(specs.map(([s, c]) => lay(s, c).join()).join(';'));
     const level = (l: 'easy' | 'medium' | 'hard') => sum(SHAPES.flatMap((s) => (['classic', 'sweep'] as const).map((m, k): [BoardSpec, number] => { const x = levelSpec(l, s, m, 77 + k, true); return [x, topology(s, x.dims).cells[9]!]; })));
@@ -56,7 +57,7 @@ describe('the same seed gives the same board everywhere', () => {
       {
         "dailies": 2833555890,
         "easy": 1009552147,
-        "hard": 3717600032,
+        "hard": 2752770607,
         "medium": 2271203263,
         "missions": 4075917531,
         "v": 1,
@@ -221,8 +222,8 @@ describe('several devices', () => {
     expect(cleanLog({ entries: { k: { ...e({}), evil: 'x', pace: [1], speed: 'fast' } } }).entries.k).toEqual(e({}));
   });
   it('knows its own block names', () => {
-    for (const k of ['easy block classic', 'hard arch sweep', 'custom block 6x6x6 22 classic']) expect(isBlockKey(k)).toBe(true);
-    for (const k of ['x', 'demo', 'easy nope classic', 'daily', 'custom block classic', null]) expect(isBlockKey(k)).toBe(false);
+    for (const k of ['easy block classic', 'hard arch sweep', 'custom block 6x6x6 22 classic', 'easy block classic strict', 'custom block 6x6x6 22 sweep strict']) expect(isBlockKey(k)).toBe(true);
+    for (const k of ['x', 'demo', 'easy nope classic', 'daily', 'custom block classic', 'easy block strict', 'easy block classic strict strict', null]) expect(isBlockKey(k)).toBe(false);
   });
 });
 

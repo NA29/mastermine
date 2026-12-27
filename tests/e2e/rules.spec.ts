@@ -1,0 +1,198 @@
+import { expect, test, type Page } from '@playwright/test';
+import { aim, app, dive, game, settle, visit } from './helpers';
+
+/* What the game does for the player, what it leaves to them, and what that costs. */
+
+const quick = { motion: 'reduced', volume: 0 };
+const deal = async (page: Page, level = 'easy', first = 62) => {
+  await page.evaluate(([l, c]) => { const { session } = window.determine; session.free(l, 'block', 'classic'); session.primary(c); }, [level, first] as const);
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  await settle(page);
+};
+/** Cubes that glow or are lit up. */
+const lit = (page: Page) => game<number>(page, (_g, s) => [...s.glT].filter((x: number) => x > 0).length);
+/** Flag mines and open safe cubes by the rules, up to a share of the block. */
+const work = (page: Page, upTo: number) => page.evaluate((upTo) => {
+  const { session: s } = window.determine, g = s.game;
+  for (const c of g.topo.cells) { if (g.over || g.progress >= upTo) break; if (!g.state[c]) (g.mines[c] ? s.secondary(c) : s.primary(c)); }
+}, upTo);
+const spent = (page: Page) => game<number>(page, (g, s) => g.topo.cells.filter((c: number, k: number) => g.state[c] === 1 && g.values[c] && s.snT[k] > 0 && g.topo.neighbors[c].every((n: number) => g.state[n])).length);
+
+test('by default numbers are only numbers: nothing lights up and a click goes to the cube behind', async ({ page }) => {
+  await visit(page, { settings: quick });
+  await deal(page);
+  // Somewhere a number is drawn right in front of a closed cube.
+  const at = await page.evaluate(() => {
+    const { stage, session } = window.determine, g = session.game;
+    for (const c of g.topo.cells) {
+      if (g.state[c] !== 1 || !g.values[c] || !stage.reachable(c)) continue;
+      const p = stage.project(c), hit = stage.pick((p.x / innerWidth) * 2 - 1, 1 - (p.y / innerHeight) * 2);
+      if (hit >= 0 && document.elementFromPoint(p.x, p.y)?.id === 'stage') return { x: p.x, y: p.y, number: c, hit };
+    }
+    return null;
+  });
+  expect(at).not.toBeNull();
+  expect(await game(page, `(g) => g.state[${at!.hit}]` as never)).toBe(0);
+  await page.mouse.move(at!.x, at!.y);
+  await expect.poll(() => page.evaluate(() => window.determine.stage.hovered)).toBe(at!.hit);
+  expect(await lit(page)).toBe(1);
+  await page.keyboard.press('z');
+  expect(await page.evaluate(() => window.determine.stage.focus)).toBe(-1);
+  await page.mouse.click(at!.x, at!.y, { button: 'right' });
+  expect(await game(page, `(g) => g.state[${at!.hit}]` as never)).toBe(2);
+  // Not even by the rules behind the pointer.
+  const before = await game<number>(page, (g) => g.progress);
+  await page.evaluate(() => { const { session: s } = window.determine, g = s.game; for (const c of g.topo.cells) if (g.state[c] === 1) { s.primary(c); s.secondary(c); } });
+  expect(await game<number>(page, (g) => g.progress)).toBe(before);
+  expect(await app(page, 'minesLeft')).toBe(9);
+  expect(await app(page, 'helped')).toBe(false);
+});
+
+test('a flag can open around finished numbers and spread, and then there is no record', async ({ page }) => {
+  const errors = await visit(page, { settings: { ...quick, around: 'flag' } });
+  await deal(page, 'hard', 555);
+  const r = await page.evaluate(() => {
+    const { session: s } = window.determine, g = s.game;
+    let biggest = 0, opened = 0;
+    for (const c of g.topo.cells) {
+      if (g.over || !g.mines[c] || g.state[c] || !g.topo.neighbors[c].some((n: number) => g.state[n] === 1)) continue;
+      const was = g.safeRemaining; s.secondary(c); const n = was - g.safeRemaining;
+      biggest = Math.max(biggest, n); opened += n;
+    }
+    return { biggest, opened, status: g.status, moves: s.steps.length };
+  });
+  expect(r.biggest).toBeGreaterThan(15);
+  expect(r.opened).toBeGreaterThan(100);
+  expect(await app(page, 'helped')).toBe(true);
+  await work(page, 1);
+  await expect(page.getByText('With help, so no record')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Challenge a friend' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.determine.app.own.value.entries['hard block classic'])).toMatchObject({ won: 1, best: null });
+  expect(errors).toEqual([]);
+});
+
+test('help switched on for a moment counts, even after a reload', async ({ page }) => {
+  await visit(page, { settings: quick });
+  await deal(page);
+  await page.evaluate(() => { const { set } = window.determine.app; set('highlight', true); set('highlight', false); });
+  await work(page, 0.95);
+  await page.reload();
+  await page.getByRole('button', { name: /Continue/ }).click();
+  expect(await app(page, 'helped')).toBe(true);
+  await work(page, 1);
+  await expect(page.getByText('With help, so no record')).toBeVisible();
+  // The next one is clean again.
+  await deal(page);
+  expect(await app(page, 'helped')).toBe(false);
+});
+
+test('finished numbers go away unless told to stay', async ({ page }) => {
+  await visit(page, { settings: quick });
+  await deal(page, 'medium', 171);
+  await work(page, 0.7);
+  expect(await spent(page)).toBe(0);
+  await page.evaluate(() => window.determine.app.set('tidy', false));
+  expect(await spent(page)).toBeGreaterThan(20);
+  await page.evaluate(() => window.determine.app.set('tidy', true));
+  expect(await spent(page)).toBe(0);
+  expect(await app(page, 'helped')).toBe(false);
+});
+
+test('competitive: no help whatever the settings say, and its own best times', async ({ page }) => {
+  await visit(page, { settings: { ...quick, highlight: true, around: 'flag' }, taught: { yes: true } });
+  await page.getByRole('button', { name: /New game/ }).click();
+  await page.getByRole('radio', { name: 'Competitive', exact: true }).click();
+  await expect(page.getByText(/No hints, nothing taken back/)).toBeVisible();
+  await page.getByRole('radio', { name: /^Easy/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(page.locator('.where')).toHaveText('Easy block, competitive');
+  await settle(page);
+  await page.mouse.click(640, 400);
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  await expect(page.getByRole('button', { name: 'Hint' })).toHaveCount(0);
+  await page.keyboard.press('h');
+  expect(await app(page, 'hint')).toBeNull();
+  await page.evaluate(() => { const { session: s } = window.determine, g = s.game; for (const c of g.topo.cells) if (g.state[c] === 1) { s.primary(c); s.secondary(c); } });
+  expect(await app(page, 'minesLeft')).toBe(10);
+  await work(page, 0.95);
+  expect(await spent(page)).toBeGreaterThan(5);
+  await work(page, 1);
+  await expect(page.getByText('New best time')).toBeVisible();
+  const e = await page.evaluate(() => window.determine.app.own.value.entries);
+  expect(Object.keys(e)).toEqual(['easy block classic strict']);
+
+  // Losing is losing, also after a reload.
+  await page.getByRole('button', { name: 'New board' }).last().click();
+  await settle(page);
+  await page.evaluate(() => window.determine.session.primary(62));
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  await page.evaluate(() => { const s = window.determine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c])); });
+  await expect(page.getByRole('button', { name: 'Could I have known?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
+  await page.evaluate(() => window.determine.session.rewind());
+  expect(await app(page, 'status')).toBe('lost');
+  await page.reload();
+  await expect(page.getByRole('button', { name: /New game/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Continue/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stats' }).click();
+  await expect(page.getByRole('rowheader', { name: 'Easy block, competitive' })).toBeVisible();
+});
+
+test('dailies and challenges leave the help off', async ({ page }) => {
+  await visit(page, { settings: { ...quick, highlight: true, around: 'click' } });
+  await page.evaluate(() => window.determine.session.daily(true));
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  expect(await app(page, 'aids')).toEqual({ light: false, around: 'off', tidy: false });
+  await page.evaluate(() => { const { session: s } = window.determine; s.challenge({ spec: { shape: 'block', dims: [5, 5, 5], mines: 8, mode: 'classic', seed: 5, noGuess: true }, start: 3, seconds: 9, name: '' }); });
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  expect(await app(page, 'aids')).toEqual({ light: false, around: 'off', tidy: false });
+  expect(await app(page, 'helped')).toBe(false);
+  // Neither carries over into the next normal game.
+  await deal(page);
+  expect(await app(page, 'aids')).toEqual({ light: true, around: 'click', tidy: true });
+});
+
+test('a crack leads to the cube behind it, which shows its outline', async ({ page }) => {
+  await visit(page, { settings: quick });
+  await page.getByRole('button', { name: /New game/ }).click();
+  await page.getByRole('radio', { name: /^Medium/ }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await settle(page);
+  const outline = () => page.evaluate(() => window.determine.stage.outline.visible);
+  await page.mouse.move(640, 400);
+  await page.waitForTimeout(80);
+  expect(await outline()).toBe(false);
+  const crack = await page.evaluate(() => {
+    const { stage } = window.determine, at = (x: number, y: number, blunt = false) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, blunt);
+    for (let y = 250; y < 600; y++) for (let x = 450; x < 850; x++) {
+      const c = at(x, y), front = at(x, y, true);
+      if (c >= 0 && c !== front && at(x + 1, y) === c && at(x, y + 1) === c) return { x, y, c, front };
+    }
+    return null;
+  });
+  expect(crack).not.toBeNull();
+  await page.mouse.move(crack!.x, crack!.y);
+  await expect.poll(outline).toBe(true);
+  expect(await page.evaluate(() => window.determine.stage.hovered)).toBe(crack!.c);
+  await page.mouse.click(crack!.x, crack!.y, { button: 'right' });
+  expect(await game(page, (g) => g.topo.cells.filter((c: number) => g.state[c] === 2))).toEqual([crack!.c]);
+});
+
+test('numbers in front cover those behind, and none go missing', async ({ page }) => {
+  await visit(page, { settings: quick });
+  await dive(page, 'Hard');
+  await page.evaluate(() => window.determine.session.primary(555));
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  await settle(page);
+  for (const yaw of [0.3, 1.4, 2.9]) {
+    await page.evaluate((y) => window.determine.stage.rig.face(y, 0.3), yaw);
+    await settle(page);
+    const r = await page.evaluate(() => {
+      const { stage: s, session } = window.determine, g = session.game, c = s.rig.camera.matrixWorld.elements;
+      const p = s.numbers.geometry.getAttribute('iPos').array, n = s.numbers.geometry.instanceCount, deep = Array.from({ length: n }, (_, k) => p[k * 4] * c[8] + p[k * 4 + 1] * c[9] + p[k * 4 + 2] * c[10]);
+      return { drawn: n, sorted: deep.every((d: number, k: number) => !k || d >= deep[k - 1]! - 1e-4), live: g.topo.cells.filter((x: number) => g.state[x] === 1 && g.values[x] && g.topo.neighbors[x].some((y: number) => !g.state[y])).length };
+    });
+    expect(r.drawn).toBe(r.live);
+    expect(r.sorted).toBe(true);
+  }
+});

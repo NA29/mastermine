@@ -89,7 +89,8 @@ test('the whole game can be played from the keyboard', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('numbers light up on click, isolate on Z, chord when satisfied, mark when forced', async ({ page }) => {
+test('with number help on: light up on click, isolate on Z, chord when satisfied, mark when forced', async ({ page }) => {
+  await page.evaluate(() => { const { set } = window.determine.app; set('highlight', true); set('around', 'click'); });
   await page.mouse.click(720, 450);
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await settle(page);

@@ -105,6 +105,41 @@ describe('rules', () => {
     }
     expect(good && bad).toBeTruthy();
   });
+  it('the last flag of a number sets off a chain, and only over safe cubes', () => {
+    let chains = 0, far = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const g = new Game(spec({ seed, dims: [7, 7, 7], mines: 33 }));
+      g.place(generate(g.topo, g.spec, 171).mines, true);
+      g.open(171);
+      for (const m of g.topo.cells.filter((c) => g.mines[c])) {
+        if (g.over) break;
+        const flags = g.mark(m).flatMap((e) => (e.t === 'flag' ? [e.i] : []));
+        for (const d of g.domino(flags)) { chains++; far = Math.max(far, d.far); expect(d.move.every((e) => e.t === 'open' || e.t === 'won')).toBe(true); }
+        // Nothing around this mine is left waiting.
+        expect(g.topo.neighbors[m]!.filter((n) => g.canChord(n))).toEqual([]);
+      }
+    }
+    expect(chains).toBeGreaterThan(100);
+    expect(far).toBeGreaterThan(3);
+  });
+  it('a wrong flag can set off a mine, and that ends the chain', () => {
+    let lost = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const g = new Game(spec({ seed }));
+      g.place(generate(g.topo, g.spec, 62).mines, true);
+      g.open(62);
+      const wrong = g.topo.cells.find((c) => g.state[c] === HIDDEN && !g.mines[c] && g.topo.neighbors[c]!.some((n) => g.state[n] === OPEN && g.values[n] === 1));
+      if (wrong === undefined) continue;
+      g.mark(wrong);
+      const steps = [...g.domino([wrong])];
+      if (g.status !== 'lost') continue;
+      lost++;
+      expect(steps.at(-1)!.move.at(-1)!.t).toBe('boom');
+      expect(g.rewind()).toBe(true);
+    }
+    expect(lost).toBeGreaterThan(5);
+  });
+
   it('markAll flags forced mines only', () => {
     const { g, f } = start(spec({ seed: 6, mines: 14 }));
     g.open(f);

@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { Game, type BoardSpec } from '../src/core/game';
 import { generate } from '../src/core/generator';
 import { LEVELS, levelSpec } from '../src/core/levels';
-import { ACTS, MAX_STEPS, apply, isStep, type Step } from '../src/core/replay';
+import { ACTS, MAX_STEPS, apply, byNumber, isStep, type Step } from '../src/core/replay';
 import { freshSeed } from '../src/core/rng';
 import { SHAPES, topology } from '../src/core/topology';
 import { PENALTY, type Block, type FromRoom, type Phase, type Racer, type ToRoom } from '../src/online/wire';
@@ -156,7 +156,7 @@ export class RaceRoom extends DurableObject<Env> {
     const act = isStep(m.s) ? ACTS[m.s[1]!] : undefined;
     // The game waits ten seconds after a mine. A little less here, since the two moves may not travel equally fast.
     const early = now < race.at - 500 || now < p.lockedUntil;
-    const legal = m.k === p.steps.length && !early && act && act !== 'hint' && act !== 'rewind' && p.steps.length < MAX_STEPS
+    const legal = m.k === p.steps.length && !early && act && act !== 'hint' && act !== 'rewind' && !byNumber(m.s) && p.steps.length < MAX_STEPS
       && (p.steps.length > 0 || (act === 'open' && m.s[2] === race.start)) && apply(g, act, m.s[2]).length > 0;
     if (!legal) return this.send(p);
     p.steps.push(m.s);
