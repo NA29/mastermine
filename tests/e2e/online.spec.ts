@@ -125,13 +125,31 @@ test('the daily ranks one honest try', async ({ page }) => {
   await expect(mine).toContainText('Mia 3');
   await page.getByRole('radio', { name: 'Yesterday' }).click();
   // That board belongs to another day, whoever is on it.
-  await expect(page.getByText('Nobody has cleared it yet.').or(page.locator('.ranks'))).toBeVisible();
+  await expect(page.getByText(/^Nobody tried it\.|tried it, /).or(page.locator('.ranks')).first()).toBeVisible();
   await expect(mine).toHaveCount(0);
   await page.getByRole('radio', { name: 'Today' }).click();
   await page.getByRole('button', { name: 'Play again' }).click();
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await clear(page);
   await expect(page.getByText('Your first try has been used, so this one is just for you.')).toBeVisible();
+});
+
+test('the leaderboard always says how many have tried', async ({ page }) => {
+  let tried = 0, cleared = 0;
+  await page.route('**/api/daily/*', (r) => r.fulfill({ json: { day: r.request().url().split('/').pop(), tried, cleared, rows: [], you: null, state: 'new' } }));
+  await visit(page, { settings: quick });
+  const says = async (line: string) => {
+    await page.getByRole('button', { name: /Daily/ }).click();
+    await expect(page.getByText(line, { exact: true })).toBeVisible();
+  };
+  await says('Nobody has tried it yet.');
+  await page.getByRole('radio', { name: 'Yesterday' }).click();
+  await expect(page.getByText('Nobody tried it.', { exact: true })).toBeVisible();
+  for (const [n, m, line] of [[1, 0, '1 player has tried it, but nobody has cleared it.'], [14, 0, '14 players have tried it, but nobody has cleared it.'], [14, 3, '14 players have tried it, 3 cleared it.']] as const) {
+    [tried, cleared] = [n, m];
+    await page.getByRole('button', { name: 'Close' }).click();
+    await says(line);
+  }
 });
 
 test('the daily refuses made-up results', async ({ page, request }) => {

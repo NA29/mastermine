@@ -73,7 +73,7 @@ export const WORDS = {
   counts: 'Help improve the game', countsAbout: 'Adds anonymous counts, such as games started and finished. Nothing that says who you are.', privacy: 'What is stored, and where',
 
   dailyIntro: 'One block a day, the same for everyone.', dailyRules: 'Competitive rules. Your first try counts for the leaderboard, as long as you use no hints and take nothing back. Pausing does not stop its clock.',
-  boardToday: 'Leaderboard', yesterday: 'Yesterday', todayTab: 'Today', playAgain: 'Play again', nobody: 'Nobody has cleared it yet.', tally: '{n|1 player has|# players have} tried it, {m} cleared it.',
+  boardToday: 'Leaderboard', yesterday: 'Yesterday', todayTab: 'Today', playAgain: 'Play again', nobody: 'Nobody has tried it yet.', nobodyThen: 'Nobody tried it.', tallyNone: '{n|1 player has|# players have} tried it, but nobody has cleared it.', tally: '{n|1 player has|# players have} tried it, {m} cleared it.',
   yourName: 'Name on the leaderboard', nameHint: 'Up to 16 characters', save: 'Save', namePlease: 'Place {n} of {of} today. Add a name so the others know who to beat.', ranked: 'Place {n} of {of} today.', you: 'You', nameless: 'No name',
   notFirst: 'Your first try has been used, so this one is just for you.', notClean: 'With help, so not on the leaderboard.', notCounted: 'The leaderboard could not accept this one.', notOnline: 'You were offline, so this one is not on the leaderboard.', triedOut: 'That was your try for the leaderboard. You can still finish the block.', nameRefused: 'Please pick another name.', seeBoard: 'Leaderboard',
   offline: 'This needs a connection. Everything else works without one.', busy: 'One moment...', retry: 'Try again',
