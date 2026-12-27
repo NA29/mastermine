@@ -232,7 +232,6 @@ function Outcome() {
         <div><dt>{t('speed')}</dt><dd>{t('perSecond', { n: decimal(r.sums.speed) })}</dd></div>
       </dl>}
       {k.kind === 'daily' && <Ranked k={k} />}
-      {a.verdict.value && <p class="verdict">{a.verdict.value.text}</p>}
       {r.unlocked.map((id) => {
         const [what, which] = id.split(':') as ['theme' | 'cubes', Key];
         return <p class="gift" key={id}><Icon name={what === 'theme' ? 'dials' : 'open'} />{t('unlocked', { name: t(which) })}<button onClick={(e) => { a.set(what, which as never); sound.tick(); e.currentTarget.closest('p')!.remove(); }}>{t('wear')}</button></p>;
@@ -240,7 +239,6 @@ function Outcome() {
       <div class="acts">
         {!r.won && !a.revealed.value && <>
           {!a.bare.value && <button onClick={() => session.rewind()}><Icon name="back" />{t('takeBack')}</button>}
-          {k.kind !== 'tutorial' && !a.verdict.value && <button onClick={() => session.couldI()}><Icon name="hint" />{t('couldI')}</button>}
           <button onClick={() => session.showMines()}>{t('showMines')}</button>
         </>}
         {r.won && k.kind === 'free' && <button onClick={() => { a.panel.value = 'new'; }}>{t('changeBlock')}</button>}
@@ -267,7 +265,7 @@ function Ranked({ k }: { k: { day: string } }) {
   if (!o) return null;
   const you = typeof b === 'object' ? b.you : null;
   return (
-    <p class="verdict">
+    <p class="rank">
       {o === 'busy' ? t('busy') : o === 'ranked' && you && typeof b === 'object' ? t(you.name ? 'ranked' : 'namePlease', { n: you.place, of: b.cleared })
         : t(o === 'spent' ? 'triedOut' : o === 'notFirst' ? 'notFirst' : o === 'notClean' ? 'notClean' : o === 'offline' ? 'notOnline' : 'notCounted')}
       {' '}<button onClick={() => { sound.tick(); a.panel.value = 'daily'; }}>{t('seeBoard')}</button>

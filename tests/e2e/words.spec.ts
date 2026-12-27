@@ -52,8 +52,6 @@ for (const lang of Object.keys(first)) test(`${lang} fits everywhere`, async ({ 
     await page.evaluate(() => { const { session, app } = window.determine; app.panel.value = null; const g = session.game; session.secondary(g.topo.cells.find((c: number) => !g.mines[c] && !g.state[c])); });
     await expect(page.locator('.outcome')).toBeVisible();
     await look('lost');
-    await page.evaluate(() => window.determine.session.couldI());
-    await page.waitForTimeout(100); await look('why');
     await page.evaluate(() => { const { session } = window.determine; session.mission(1); session.primary(session.game.topo.cells[0]); });
     await expect.poll(() => app(page, 'status')).toBe('playing');
     await page.evaluate(() => { const s = window.determine.session, g = s.game; for (const c of g.topo.cells) if (!g.over && !g.mines[c] && !g.state[c]) s.primary(c); });

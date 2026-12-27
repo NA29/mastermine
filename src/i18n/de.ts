@@ -20,7 +20,7 @@ export default {
   lessonDone: 'Lektion geschafft', allClear: 'Alles geräumt', hitMine: 'Das war eine Mine', notMine: 'Das war keine Mine',
   newBest: 'Neue Bestzeit', withHelp: 'Mit Hilfe, also keine Bestzeit', best: 'Bestzeit {time}', cleared: '{n} % geräumt',
   secondFlag: 'Schaff es ohne Hilfe für die zweite Flagge', thirdFlag: 'Unter {time} für die dritte Flagge', flagsOf: '{n} von 3 Flaggen',
-  takeBack: 'Zurücknehmen', showMines: 'Minen zeigen', couldI: 'War das zu wissen?', changeBlock: 'Block ändern', share: 'Teilen', tryAgain: 'Nochmal', repeatLesson: 'Lektion wiederholen',
+  takeBack: 'Zurücknehmen', showMines: 'Minen zeigen', changeBlock: 'Block ändern', share: 'Teilen', tryAgain: 'Nochmal', repeatLesson: 'Lektion wiederholen',
   next: 'Weiter: {name}', challenge: 'Freund herausfordern', sendBack: 'Zurückschicken',
   fewest: 'Minimum ohne Flaggen', fewestTip: 'So wenige Klicks räumen diesen Block ohne Flaggen. Mit Flaggen und Öffnen um Zahlen geht es noch knapper. Spieler nennen das 3BV.', moves: 'Züge', thrift: 'Effizienz', speed: 'Tempo', perSecond: '{n}/s',
   unlocked: 'Neu in den Optionen: {name}', wear: 'Benutzen',
@@ -28,11 +28,6 @@ export default {
   shareDaily: 'Determine, täglich {day}', shareBoard: '{shape} {dims}, {n|# Mine|# Minen}', shareWon: 'Geräumt in {time}', shareHelp: 'Geräumt in {time} mit Hilfe',
   shareLost: 'Hochgegangen bei {n} %', shareDays: '{n} Tage in Folge', copied: 'Kopiert.', noCopy: 'Kopieren hat nicht geklappt.',
   shareChallenge: 'Ich habe diesen Block in {time} geräumt. Gleiche Minen, du bist dran:',
-
-  whyMine: 'Ja. Dieser Würfel musste eine Mine sein.', whySafe: 'Ja. Dieser Würfel musste sicher sein.',
-  whyOtherSafe: 'Bei diesem nicht, aber {n|ein anderer Würfel war|# andere waren} nachweislich sicher.', whyOtherMine: 'Bei diesem nicht, aber {n|ein anderer Würfel war nachweislich eine Mine|# andere waren nachweislich Minen}.',
-  whyNone: 'Nein. Kein Würfel war nachweislich sicher, also blieb nur Raten.',
-  whyLater: 'Es brauchte mehr als einen Schritt. Der erste: {why}', whyFlagged: 'Ja. Du hast um eine Zahl herum geöffnet, bei der eine Flagge auf einem sicheren Würfel stand.',
 
   hEmpty: 'Ein leeres Feld berührt keine Mine.', hOnly: '{n|Nur ein geschlossener Würfel berührt diese 1|Nur # geschlossene Würfel berühren diese #}.',
   hHas: '{n|Die 1 hat ihre Mine schon|Die # hat schon alle # Minen}.',

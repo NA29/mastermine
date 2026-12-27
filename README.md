@@ -36,8 +36,7 @@ move between cubes, `Esc` steps back out of anything. Everything is listed under
 - **Challenge links**: send a friend the board you just cleared and the time to beat.
 - **Missions**: 24 blocks with up to three flags each.
 - **No guessing**: every new board is proven solvable by logic from the first cube you open.
-- **Hints that explain themselves**, take-backs, an answer to "could I have known?" after a loss,
-  a lesson, reduced motion, single-colour numbers.
+- **Hints that explain themselves**, take-backs, a lesson, reduced motion, single-colour numbers.
 - **Themes and cube styles** to earn by playing.
 - **Five languages**: English, French, Spanish, German, Portuguese.
 - **Progress on every device** with a passkey. No email, no password. Optional.

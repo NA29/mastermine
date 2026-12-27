@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { aim, app, dive, game, settle, visit } from './helpers';
+import { app, dive, game, settle, visit } from './helpers';
 
 /* What the game does for the player, what it leaves to them, and what that costs. */
 
@@ -90,6 +90,7 @@ test('finished numbers go away unless told to stay', async ({ page }) => {
   await visit(page, { settings: quick });
   await deal(page, 'medium', 171);
   await work(page, 0.7);
+  await settle(page);
   expect(await spent(page)).toBe(0);
   await page.evaluate(() => window.determine.app.set('tidy', false));
   expect(await spent(page)).toBeGreaterThan(20);
@@ -127,7 +128,7 @@ test('competitive: no help whatever the settings say, and its own best times', a
   await page.evaluate(() => window.determine.session.primary(62));
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await page.evaluate(() => { const s = window.determine.session, g = s.game; s.primary(g.topo.cells.find((c: number) => g.mines[c])); });
-  await expect(page.getByRole('button', { name: 'Could I have known?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show the mines' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Take it back' })).toHaveCount(0);
   await page.evaluate(() => window.determine.session.rewind());
   expect(await app(page, 'status')).toBe('lost');
@@ -195,4 +196,28 @@ test('numbers in front cover those behind, and none go missing', async ({ page }
     expect(r.drawn).toBe(r.live);
     expect(r.sorted).toBe(true);
   }
+});
+
+test('flags can be seen through, and moving in leads through the cubes in front', async ({ page }) => {
+  await visit(page, { settings: quick });
+  await deal(page, 'hard', 555);
+  await work(page, 0.3);
+  await settle(page);
+  const seen = () => page.evaluate(() => { const { stage, session } = window.determine; return { glass: stage.through.length, flags: session.game.flags, hit: stage.pick(0, 0) }; });
+  const far = await seen();
+  // Away from the block, everything but the flags is solid.
+  expect(far.glass).toBe(far.flags);
+  expect(far.hit).toBeGreaterThanOrEqual(0);
+  await page.evaluate(() => { const { stage } = window.determine; stage.rig.zoomBy(0.01); });
+  await settle(page);
+  const near = await seen();
+  expect(near.glass).toBeGreaterThan(far.glass);
+  expect(near.hit).not.toBe(far.hit);
+  // What a click reaches is a cube that is still there to be seen.
+  const [first, now, least] = await page.evaluate(([a, b]) => {
+    const { stage } = window.determine, { rig } = stage, away = (c: number) => { const p = stage.place(stage.slot[c], rig.camera.position.clone()).applyMatrix4(rig.camera.matrixWorldInverse); return -p.z; };
+    return [away(a), b < 0 ? Infinity : away(b), rig.closest * 0.8];
+  }, [far.hit, near.hit]);
+  expect(first).toBeLessThan(least);
+  expect(now).toBeGreaterThan(least);
 });

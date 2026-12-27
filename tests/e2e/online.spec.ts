@@ -59,21 +59,14 @@ test('a challenge link carries the exact board and the time to beat', async ({ b
   expect([...a.errors, ...b.errors]).toEqual([]);
 });
 
-test('after a loss: could I have known?', async ({ page }) => {
+test('taking a loss back costs the record', async ({ page }) => {
   const errors = await visit(page, { settings: quick });
   await start(page, 'medium');
   await blowUp(page);
-  await page.getByRole('button', { name: 'Could I have known?' }).click();
-  await expect(page.locator('.verdict')).toHaveText(/^(Yes\. |Not that one, but )/);
-  await expect(page.getByRole('button', { name: 'Could I have known?' })).toHaveCount(0);
-  expect(await page.evaluate(() => window.determine.stage.hintCells.size)).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Take it back' }).click();
-  await expect(page.locator('.verdict')).toHaveCount(0);
-  expect(await page.evaluate(() => window.determine.stage.hintCells.size)).toBe(0);
   expect(await app(page, 'status')).toBe('playing');
   // Cubes that have only just come back ignore clicks for a moment.
   await page.waitForTimeout(500);
-  // The clue came with the answer, so this can no longer be a record.
   await clear(page);
   await expect(page.getByText('With help, so no record')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Challenge a friend' })).toHaveCount(0);
@@ -140,14 +133,21 @@ test('the daily ranks one honest try', async ({ page }) => {
 test('the daily refuses made-up results', async ({ page, request }) => {
   await visit(page, { settings: quick });
   // A correct solution, taken from a game played out of the server's sight.
-  const { day, steps } = await page.evaluate(async () => {
+  const { day, steps, chorded } = await page.evaluate(async () => {
     const { session: s, app } = window.determine;
     await fetch('about:blank').catch(() => {});
     s.daily(true);
     while (app.status.value !== 'playing') await new Promise((r) => setTimeout(r, 30));
     const g = s.game;
     for (const c of g.topo.cells) if (!g.over && !g.mines[c] && !g.state[c]) s.primary(c);
-    return { day: app.today.value, steps: s.steps.map((x: number[]) => [...x]) };
+    // The same board cleared with one click on a number along the way.
+    const steps = s.steps.map((x: number[]) => [...x]), start = steps[0][2], h = new g.constructor(g.spec), chorded: number[][] = [[0, 0, start]];
+    h.place(g.topo.cells.filter((c: number) => g.mines[c]), true); h.open(start);
+    const n = g.topo.cells.find((c: number) => h.state[c] === 1 && h.values[c] && h.hiddenAround(c).some((x: number) => !g.mines[x]))!;
+    for (const c of h.hiddenAround(n)) if (g.mines[c]) { h.mark(c); chorded.push([0, 1, c]); }
+    h.chord(n); chorded.push([0, 2, n]);
+    for (const c of g.topo.cells) if (!h.over && !g.mines[c] && !h.state[c]) { h.open(c); chorded.push([0, 0, c]); }
+    return { day: app.today.value, steps, chorded: h.status === 'won' ? chorded : [] };
   });
   const version = 1, id = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const attempt = async (alter: (s: number[][]) => unknown, twice = false) => {
@@ -166,7 +166,7 @@ test('the daily refuses made-up results', async ({ page, request }) => {
   expect(await attempt((s) => { const x = paced(90)(s); [x[2], x[3]] = [x[3]!, x[2]!]; return x; })).toBe('moves');
   expect(await attempt((s) => [...paced(90)(s).slice(0, 2), [180, 5, -1], ...s.slice(2).map(([, a, c], k) => [180 + k * 90, a, c])])).toBe('help');
   // Moves on a number are for games that are not compared.
-  expect(await attempt((s) => { s.splice(1, 0, [0, 1, s[1]![2]!], [0, 1, s[1]![2]!]); return paced(90)(s); })).toBe('speed');
+  expect(await attempt(() => paced(90)(chorded))).toBe('help');
   expect(await attempt(() => 'all of them')).toBe('moves');
   expect(await attempt(() => Array(7000).fill([0, 1, 5]))).toBe('moves');
   expect(await attempt((s) => s, true)).toBe('ticket');

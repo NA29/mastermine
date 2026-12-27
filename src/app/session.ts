@@ -2,7 +2,7 @@ import { computed, effect, signal } from '@preact/signals';
 import { sound } from '../audio/sound';
 import type { Challenge } from '../core/challenge';
 import { FLAGGED, Game, HIDDEN, OPEN, type BoardSpec } from '../core/game';
-import { explain, hint as findHint, type Hint } from '../core/hint';
+import { hint as findHint, type Hint } from '../core/hint';
 import { MISSIONS, daily, dayKey, levelSpec, type LevelId } from '../core/levels';
 import { ACTS, MAX_STEPS, apply, rating, type Act, type Step } from '../core/replay';
 import { freshSeed } from '../core/rng';
@@ -69,8 +69,6 @@ export const spec = signal<BoardSpec | null>(null);
 export const run = signal<RunKind>({ kind: 'free', key: '' });
 export const hint = signal<Hint | null>(null);
 export const result = signal<Result | null>(null);
-/** Whether a lost game could have gone otherwise, once the player asks. */
-export const verdict = signal<Hint | null>(null);
 /** Seconds behind the best win on this kind of block, negative when ahead. Null when there is nothing to compare. */
 export const gap = signal<number | null>(null);
 /** A challenge that came in through a link and has not been taken up yet. */
@@ -256,7 +254,6 @@ class Session {
     this.left = from?.left;
     gap.value = null;
     penalty.value = 0;
-    verdict.value = null;
     run.value = kind;
     spec.value = game.spec;
     seconds.value = secs;
@@ -644,23 +641,8 @@ class Session {
     return true;
   }
 
-  /** After a loss: was there a way to know? Shows the numbers that say so. */
-  couldI() {
-    const before = this.game.saveBefore();
-    if (!before || revealed.value || verdict.value) return;
-    const last = this.steps?.at(-1);
-    const g = Game.load(before);
-    const h = explain(g, this.game.detonated, last && ACTS[last[1]] === 'chord' ? last[2] : -1);
-    verdict.value = h;
-    if (h.kind === 'none') return;
-    this.stage.setHint(h.cells, h.because, h.kind === 'mine' ? 'danger' : 'safe');
-    this.stage.revealHint();
-    sound.ping();
-  }
-
   rewind() {
     if (revealed.value || bare.value || !this.game.rewind()) return;
-    if (verdict.value) { verdict.value = null; this.stage.setHint([], [], 'plain'); }
     this.record('rewind', -1);
     gap.value = null;
     clearTimeout(this.resultTimer);
@@ -692,7 +674,6 @@ class Session {
   showMines() {
     if (this.game.status !== 'lost' || revealed.value) return;
     revealed.value = true;
-    if (verdict.value) this.stage.setHint([], [], 'plain');
     this.forget();
     this.stage.showMines();
   }

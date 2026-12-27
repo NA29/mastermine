@@ -20,7 +20,7 @@ export default {
   lessonDone: 'Lección terminada', allClear: 'Todo despejado', hitMine: 'Has dado con una mina', notMine: 'Esa no era una mina',
   newBest: 'Nuevo récord', withHelp: 'Con ayuda, así que no hay récord', best: 'Récord {time}', cleared: '{n} % despejado',
   secondFlag: 'Hazlo sin ayuda para la segunda bandera', thirdFlag: 'Menos de {time} para la tercera bandera', flagsOf: '{n} de 3 banderas',
-  takeBack: 'Deshacer', showMines: 'Ver las minas', couldI: '¿Podía saberlo?', changeBlock: 'Cambiar bloque', share: 'Compartir', tryAgain: 'Otra vez', repeatLesson: 'Repetir lección',
+  takeBack: 'Deshacer', showMines: 'Ver las minas', changeBlock: 'Cambiar bloque', share: 'Compartir', tryAgain: 'Otra vez', repeatLesson: 'Repetir lección',
   next: 'Siguiente: {name}', challenge: 'Retar a un amigo', sendBack: 'Devolver el reto',
   fewest: 'Mínimo sin banderas', fewestTip: 'El mínimo de clics que despeja este bloque sin banderas. Abrir alrededor de números marcados puede mejorarlo. Los jugadores lo llaman 3BV.', moves: 'Jugadas', thrift: 'Eficiencia', speed: 'Velocidad', perSecond: '{n}/s',
   unlocked: 'Nuevo en Ajustes: {name}', wear: 'Usar',
@@ -28,11 +28,6 @@ export default {
   shareDaily: 'Determine, diario {day}', shareBoard: '{shape} {dims}, {n|# mina|# minas}', shareWon: 'Despejado en {time}', shareHelp: 'Despejado en {time} con ayuda',
   shareLost: 'Explotó al {n} %', shareDays: '{n} días seguidos', copied: 'Copiado.', noCopy: 'No se pudo copiar.',
   shareChallenge: 'Despejé este bloque en {time}. Las mismas minas, te toca:',
-
-  whyMine: 'Sí. Ese cubo tenía que ser una mina.', whySafe: 'Sí. Ese cubo tenía que ser seguro.',
-  whyOtherSafe: 'Ese no, pero {n|otro cubo era seguro|otros # eran seguros} sin duda.', whyOtherMine: 'Ese no, pero {n|otro cubo era una mina|otros # eran minas} sin duda.',
-  whyNone: 'No. No se podía demostrar que ningún cubo fuera seguro, había que adivinar.',
-  whyLater: 'Hacía falta más de un paso. El primero: {why}', whyFlagged: 'Sí. Abriste alrededor de un número que tenía una bandera en un cubo seguro.',
 
   hEmpty: 'Un hueco vacío no toca ninguna mina.', hOnly: '{n|Solo un cubo cerrado toca este 1|Solo # cubos cerrados tocan este #}.',
   hHas: '{n|El 1 ya tiene su mina|El # ya tiene sus # minas}.',

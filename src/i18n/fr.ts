@@ -20,7 +20,7 @@ export default {
   lessonDone: 'Leçon terminée', allClear: 'Terrain dégagé', hitMine: 'Tu as touché une mine', notMine: 'Ce n’était pas une mine',
   newBest: 'Nouveau record', withHelp: 'Avec de l’aide, donc pas de record', best: 'Record {time}', cleared: '{n} % dégagés',
   secondFlag: 'Réussis sans aide pour un deuxième drapeau', thirdFlag: 'Moins de {time} pour un troisième drapeau', flagsOf: '{n} drapeaux sur 3',
-  takeBack: 'Annuler le coup', showMines: 'Voir les mines', couldI: 'Pouvais-je le savoir ?', changeBlock: 'Changer de bloc', share: 'Partager', tryAgain: 'Réessayer', repeatLesson: 'Refaire la leçon',
+  takeBack: 'Annuler le coup', showMines: 'Voir les mines', changeBlock: 'Changer de bloc', share: 'Partager', tryAgain: 'Réessayer', repeatLesson: 'Refaire la leçon',
   next: 'Suivante : {name}', challenge: 'Défier un ami', sendBack: 'Renvoyer le défi',
   fewest: 'Minimum sans drapeaux', fewestTip: 'Le plus petit nombre de clics pour dégager ce bloc sans drapeaux. Ouvrir autour des chiffres marqués permet de faire mieux. Les joueurs l’appellent 3BV.', moves: 'Coups', thrift: 'Efficacité', speed: 'Vitesse', perSecond: '{n}/s',
   unlocked: 'Nouveau dans les réglages : {name}', wear: 'Utiliser',
@@ -28,11 +28,6 @@ export default {
   shareDaily: 'Determine, grille du {day}', shareBoard: '{shape} {dims}, {n|# mine|# mines}', shareWon: 'Dégagé en {time}', shareHelp: 'Dégagé en {time} avec de l’aide',
   shareLost: 'Explosé à {n} %', shareDays: '{n} jours de suite', copied: 'Copié.', noCopy: 'Impossible de copier.',
   shareChallenge: 'J’ai dégagé ce bloc en {time}. Mêmes mines, à toi :',
-
-  whyMine: 'Oui. Ce cube était forcément une mine.', whySafe: 'Oui. Ce cube était forcément sûr.',
-  whyOtherSafe: 'Pas celui-là, mais {n|un autre cube était sûr|# autres cubes étaient sûrs}, à coup sûr.', whyOtherMine: 'Pas celui-là, mais {n|un autre cube était forcément une mine|# autres cubes étaient forcément des mines}.',
-  whyNone: 'Non. Aucun cube ne pouvait être prouvé sûr, il fallait deviner.',
-  whyLater: 'Il fallait plus d’une étape. Voici la première. {why}', whyFlagged: 'Oui. Tu as ouvert autour d’un chiffre qui avait un drapeau sur un cube sûr.',
 
   hEmpty: 'Une case vide ne touche aucune mine.', hOnly: '{n|Un seul cube fermé touche ce 1|Seulement # cubes fermés touchent ce #}.',
   hHas: '{n|Le 1 a déjà sa mine|Le # a déjà ses # mines}.',

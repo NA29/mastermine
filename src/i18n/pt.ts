@@ -20,7 +20,7 @@ export default {
   lessonDone: 'Lição concluída', allClear: 'Tudo limpo', hitMine: 'Você acertou uma mina', notMine: 'Essa não era uma mina',
   newBest: 'Novo recorde', withHelp: 'Com ajuda, então sem recorde', best: 'Recorde {time}', cleared: '{n}% limpo',
   secondFlag: 'Limpe sem ajuda para a segunda bandeira', thirdFlag: 'Menos de {time} para a terceira bandeira', flagsOf: '{n} de 3 bandeiras',
-  takeBack: 'Desfazer', showMines: 'Ver as minas', couldI: 'Dava para saber?', changeBlock: 'Trocar bloco', share: 'Compartilhar', tryAgain: 'De novo', repeatLesson: 'Repetir lição',
+  takeBack: 'Desfazer', showMines: 'Ver as minas', changeBlock: 'Trocar bloco', share: 'Compartilhar', tryAgain: 'De novo', repeatLesson: 'Repetir lição',
   next: 'Próxima: {name}', challenge: 'Desafiar um amigo', sendBack: 'Devolver o desafio',
   fewest: 'Mínimo sem bandeiras', fewestTip: 'O menor número de cliques que limpa este bloco sem bandeiras. Abrir em volta de números marcados pode superar isso. Os jogadores chamam de 3BV.', moves: 'Jogadas', thrift: 'Eficiência', speed: 'Velocidade', perSecond: '{n}/s',
   unlocked: 'Novo em Ajustes: {name}', wear: 'Usar',
@@ -28,11 +28,6 @@ export default {
   shareDaily: 'Determine, diário {day}', shareBoard: '{shape} {dims}, {n|# mina|# minas}', shareWon: 'Limpo em {time}', shareHelp: 'Limpo em {time} com ajuda',
   shareLost: 'Explodiu em {n}%', shareDays: '{n} dias seguidos', copied: 'Copiado.', noCopy: 'Não deu para copiar.',
   shareChallenge: 'Limpei este bloco em {time}. As mesmas minas, sua vez:',
-
-  whyMine: 'Sim. Aquele cubo tinha que ser uma mina.', whySafe: 'Sim. Aquele cubo tinha que ser seguro.',
-  whyOtherSafe: 'Aquele não, mas {n|outro cubo era seguro|outros # eram seguros} com certeza.', whyOtherMine: 'Aquele não, mas {n|outro cubo era uma mina|outros # eram minas} com certeza.',
-  whyNone: 'Não. Não dava para provar que algum cubo era seguro, era preciso chutar.',
-  whyLater: 'Era preciso mais de um passo. O primeiro: {why}', whyFlagged: 'Sim. Você abriu em volta de um número que tinha uma bandeira em um cubo seguro.',
 
   hEmpty: 'Um espaço vazio não toca nenhuma mina.', hOnly: '{n|Só um cubo fechado toca este 1|Só # cubos fechados tocam este #}.',
   hHas: '{n|O 1 já tem sua mina|O # já tem suas # minas}.',

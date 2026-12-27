@@ -170,7 +170,7 @@ h1, h2, h3 { font-weight: 800; font-stretch: 112%; line-height: 1.1; letter-spac
 .note .x .icon { width: 16px; }
 
 .outcome { width: fit-content; max-width: min(860px, 100%); padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; animation: rise 0.3s; }
-.outcome:has(.sums, .verdict, .gift, .podium) { max-width: min(560px, 100%); }
+.outcome:has(.sums, .rank, .gift, .podium) { max-width: min(560px, 100%); }
 .outcome .words { display: flex; align-items: center; gap: 16px; }
 .outcome .face { width: 64px; height: 64px; }
 .outcome h2 { font-size: 25px; }
@@ -178,9 +178,9 @@ h1, h2, h3 { font-weight: 800; font-stretch: 112%; line-height: 1.1; letter-spac
 .outcome .led { height: 32px; } .outcome .led svg { height: 22px; }
 .sums { display: flex; flex-wrap: wrap; gap: 6px 22px; width: 100%; border-top: 1px solid var(--line); padding-top: 10px; }
 .sums dt { color: var(--soft); font-size: 14px; } .sums dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
-.outcome .verdict, .outcome .gift { display: block; width: 100%; max-width: 62ch; margin: 0; text-wrap: pretty; user-select: text; -webkit-user-select: text; }
+.outcome .rank, .outcome .gift { display: block; width: 100%; max-width: 62ch; margin: 0; text-wrap: pretty; user-select: text; -webkit-user-select: text; }
 .outcome .gift { display: flex; font-weight: 650; }
-.verdict button, .gift button, .link { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
+.rank button, .gift button, .link { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
 .penalty { display: flex; align-items: center; gap: 14px; } .penalty .face { width: 44px; height: 44px; } .penalty p { font-weight: 650; }
 .podium { list-style: none; padding: 10px 0 0; width: 100%; border-top: 1px solid var(--line); display: grid; gap: 4px; }
 .podium li { display: flex; justify-content: space-between; gap: 20px; font-variant-numeric: tabular-nums; } .podium b { font-weight: 650; }

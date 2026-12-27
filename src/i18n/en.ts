@@ -18,7 +18,7 @@ export default {
   lessonDone: 'Lesson done', allClear: 'All clear', hitMine: 'You hit a mine', notMine: 'That one was not a mine',
   newBest: 'New best time', withHelp: 'With help, so no record', best: 'Best {time}', cleared: '{n}% cleared',
   secondFlag: 'Clear it without help for a second flag', thirdFlag: 'Under {time} for a third flag', flagsOf: '{n} of 3 flags',
-  takeBack: 'Take it back', showMines: 'Show the mines', couldI: 'Could I have known?', changeBlock: 'Change block', share: 'Share', tryAgain: 'Try again', repeatLesson: 'Repeat lesson',
+  takeBack: 'Take it back', showMines: 'Show the mines', changeBlock: 'Change block', share: 'Share', tryAgain: 'Try again', repeatLesson: 'Repeat lesson',
   next: 'Next: {name}', challenge: 'Challenge a friend', sendBack: 'Send it back',
   fewest: 'Fewest, no flags', fewestTip: 'The fewest clicks that clear this block without flags. Opening around flagged numbers can beat it. Players call it 3BV.', moves: 'Moves', thrift: 'Efficiency', speed: 'Speed', perSecond: '{n}/s',
   unlocked: 'New in Settings: {name}', wear: 'Use it',
@@ -26,11 +26,6 @@ export default {
   shareDaily: 'Determine, daily {day}', shareBoard: '{shape} {dims}, {n|# mine|# mines}', shareWon: 'Cleared in {time}', shareHelp: 'Cleared in {time} with help',
   shareLost: 'Blown up at {n}%', shareDays: '{n} days running', copied: 'Copied.', noCopy: 'Could not copy it.',
   shareChallenge: 'I cleared this block in {time}. Same mines, your turn:',
-
-  whyMine: 'Yes. That cube had to be a mine.', whySafe: 'Yes. That cube had to be safe.',
-  whyOtherSafe: 'Not that one, but {n|another cube was|# others were} certainly safe.', whyOtherMine: 'Not that one, but {n|another cube was|# others were} certainly a mine.',
-  whyNone: 'No. No cube could be proven safe, so it was a guess.',
-  whyLater: 'It took more than one step. The first one: {why}', whyFlagged: 'Yes. You opened around a number that had a flag on a safe cube.',
 
   hEmpty: 'An empty space touches no mines.', hOnly: '{n|Only one closed cube touches this 1|Only # closed cubes touch this #}.',
   hHas: '{n|The 1 already has its mine|The # already has all # of its mines}.',

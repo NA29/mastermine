@@ -64,6 +64,8 @@ export class Rig {
     const s = Math.min(v * room, v * this.aspect * 0.94 * (1 - Math.abs(this.pad.left)));
     return (this.radius * 0.94) / Math.sin(Math.atan(s));
   }
+  /** How near to its goal the view can get. A narrow screen needs more room. */
+  get closest() { return 5 * Math.min(1, this.aspect) ** -0.6; }
   get distance() {
     return this.fitDistance * this.zoom;
   }
@@ -116,7 +118,7 @@ export class Rig {
     this.follow = HAND;
     const before = this.goalZoom;
     // Close enough to read one cube, never inside it.
-    this.goalZoom = clamp(before * factor, Math.min(before, Math.max(0.16, 5 / this.fitDistance)), 1.5);
+    this.goalZoom = clamp(before * factor, Math.min(before, this.closest / this.fitDistance), 1.5);
     const real = this.goalZoom / before;
     this.axes();
     const s = this.fitDistance * before * Math.tan((FOV * Math.PI) / 360) * (1 - real);

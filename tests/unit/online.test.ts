@@ -3,12 +3,12 @@ import { addUp } from '../../src/app/log';
 import { EMPTY_LOG, cleanLog, isBlockKey, type Entry, type Log } from '../../src/app/store';
 import { REWARDS, earned, newly } from '../../src/app/unlocks';
 import { cleanName, decode, encode, type Challenge } from '../../src/core/challenge';
-import { FLAGGED, Game, HIDDEN, type BoardSpec } from '../../src/core/game';
+import { Game, HIDDEN, type BoardSpec } from '../../src/core/game';
 import { generate } from '../../src/core/generator';
-import { explain, hint } from '../../src/core/hint';
+import { hint } from '../../src/core/hint';
 import { MISSIONS, daily, levelSpec } from '../../src/core/levels';
 import { ACTS, MAX_STEPS, apply, isStep, rating, replay, type Act, type Step } from '../../src/core/replay';
-import { hash, randInt, rng } from '../../src/core/rng';
+import { hash } from '../../src/core/rng';
 import { SHAPES, topology } from '../../src/core/topology';
 import { BOARD_VERSION } from '../../src/core/version';
 import de from '../../src/i18n/de';
@@ -127,55 +127,6 @@ describe('board rating', () => {
       expect(n).toBeGreaterThan(0);
       expect(n).toBeLessThanOrEqual(Math.min(mines.length + 1, rating(topo, mines, 'classic')));
     }
-  });
-});
-
-describe('could I have known?', () => {
-  it.each(['classic', 'sweep'] as const)('never says anything false (%s)', (mode) => {
-    const r = rng(42);
-    const said = new Set<string>();
-    for (let n = 0; n < 120; n++) {
-      const spec = levelSpec(n % 3 ? 'easy' : 'medium', SHAPES[n % SHAPES.length]!, mode, n, true), topo = topology(spec.shape, spec.dims), start = topo.cells[randInt(r, topo.cells.length)]!;
-      const g = new Game(spec);
-      g.place(lay(spec, start), true);
-      g.open(start);
-      for (let k = randInt(r, 25); k > 0 && !g.over; k--) { const h = hint(g); if (h.kind === 'mine') g.mark(h.cells[0]!); else g.open(h.cells[0]!); }
-      if (g.over) continue;
-      const slips = topo.cells.filter((c) => g.state[c] === HIDDEN && !!g.mines[c] === (mode === 'classic'));
-      const cell = slips[randInt(r, slips.length)]!, before = g.state.join('');
-      const h = explain(g, cell);
-      expect(g.state.join('')).toBe(before);
-      // Boards never need a guess, so there is always something to point at.
-      expect(h.kind).not.toBe('none');
-      for (const c of h.cells) expect(!!g.mines[c], h.text).toBe(h.kind === 'mine');
-      for (const c of h.because) expect(g.state[c]).toBe(1);
-      const yes = h.text.startsWith('Yes');
-      said.add(yes ? (h.text.includes('more than one step') ? 'later' : 'yes') : 'other');
-      if (yes) expect(h.text).toContain(mode === 'classic' ? 'had to be a mine' : 'had to be safe');
-      expect(h.text).not.toMatch(/undefined|NaN|[{}|]/);
-    }
-    expect([...said].sort()).toEqual(['later', 'other', 'yes']);
-  });
-  it('blames the flag when a number was opened around a wrong one', () => {
-    let found = 0;
-    for (let seed = 0; seed < 40 && !found; seed++) {
-      const spec = levelSpec('easy', 'block', 'classic', seed, true), g = new Game(spec);
-      g.place(lay(spec, 0), true);
-      g.open(0);
-      for (const n of g.topo.cells) {
-        if (g.state[n] !== 1 || g.values[n] !== 1) continue;
-        const wrong = g.hiddenAround(n).find((c) => !g.mines[c]);
-        if (wrong === undefined || !g.hiddenAround(n).some((c) => g.mines[c])) continue;
-        g.mark(wrong);
-        if (!g.canChord(n)) { g.mark(wrong); continue; }
-        const h = explain(g, g.hiddenAround(n).find((c) => g.mines[c])!, n);
-        if (h.text.startsWith('Yes. You opened around')) found++;
-        expect(g.state[wrong]).toBe(FLAGGED);
-        g.mark(wrong);
-        break;
-      }
-    }
-    expect(found).toBe(1);
   });
 });
 

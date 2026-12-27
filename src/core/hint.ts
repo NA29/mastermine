@@ -44,31 +44,6 @@ export function hint(game: Game): Hint {
   return { kind: 'none', cells: [], because: [], text: t('hNone') };
 }
 
-/**
- * After a loss: could the player have known? `game` is the board just before the move that ended it, `cell` the cube
- * that went off, `around` the number it was opened from, if it was.
- */
-export function explain(game: Game, cell: number, around = -1): Hint {
-  const slips = around < 0 ? [] : game.topo.neighbors[around]!.filter((i) => game.state[i] === FLAGGED && !game.mines[i]);
-  const goals = [...slips, cell];
-  const solver = solverFor(game), until = performance.now() + 600;
-  interface Found { h: Omit<Hint, 'text'>; d: Deduction }
-  let first: Found | undefined, open: Found | undefined;
-  for (let d = solver.step(); d && performance.now() < until; d = solver.step()) {
-    const h = news(d, game);
-    if (!h) continue;
-    // In Defuse a proven mine is a way forward too. Otherwise only a safe cube is.
-    if (!open && (h.kind !== 'mine' || game.spec.mode === 'sweep')) open = { h, d };
-    first ??= { h, d };
-    if (!goals.some((c) => d!.safe.includes(c) || d!.mines.includes(c))) continue;
-    const verdict = t(slips.length ? 'whyFlagged' : game.mines[cell] ? 'whyMine' : 'whySafe');
-    if (first.d === d) return { ...h, text: `${verdict} ${why(d, game)}` };
-    return { ...first.h, text: `${verdict} ${t('whyLater', { why: why(first.d, game) })}` };
-  }
-  if (!open) return { kind: 'none', cells: [], because: [], text: t('whyNone') };
-  return { ...open.h, text: `${t(open.h.kind === 'mine' ? 'whyOtherMine' : 'whyOtherSafe', { n: open.h.cells.length })} ${why(open.d, game)}` };
-}
-
 function why(d: Deduction, game: Game): string {
   const v = (i: number) => game.values[i]!;
   switch (d.rule) {

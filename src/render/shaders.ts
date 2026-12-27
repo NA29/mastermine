@@ -7,10 +7,11 @@ const LATTICE = /* glsl */ `
   uniform float uPitch;
   uniform float uAoPower;
   uniform float uTime;
+  uniform vec4 uVeil; // plane in front of which cubes dissolve, and their shade with them
 
   // World position to cell units; the texture has a one-cell empty border.
   vec3 toLattice(vec3 p) { return p / uPitch + uCenter; }
-  float occ(vec3 q) { return texture(uOcc, (q + 1.5) / uOccSize).r; }
+  float occ(vec3 q) { return texture(uOcc, (q + 1.5) / uOccSize).r * smoothstep(0.0, 1.0, dot(uVeil.xyz, (q - uCenter) * uPitch) + uVeil.w); }
 
   float ambientOcclusion(vec3 q, vec3 n) {
     float a = occ(q + n * 0.62) * 0.55 + occ(q + n * 1.25) * 0.3 + occ(q + n * 2.3) * 0.22;
@@ -41,18 +42,20 @@ const ROTATE = /* glsl */ `
 export const cubeVert = /* glsl */ `
   in vec4 iPos;   // xyz, scale
   in vec4 iRot;
-  in vec4 iLook;  // flag, glow, tone (-1 a hint says mine, 1 safe, 2 wrong, 3 cool), random
+  in vec4 iLook;  // flag, glow, tone (-1 a hint says mine, 1 safe, 2 wrong, 3 cool), random + how solid it is in whole 255ths
   out vec3 vN, vLocal, vWorld;
   out vec4 vLook;
   out float vDist;
   flat out vec4 vRot;
+  flat out float vSolid;
   ${ROTATE}
   void main() {
     vLocal = position;
     vRot = iRot;
     vN = qrot(iRot, normal);
     vWorld = iPos.xyz + qrot(iRot, position * iPos.w);
-    vLook = iLook;
+    vLook = vec4(iLook.xyz, fract(iLook.w));
+    vSolid = floor(iLook.w) / 255.0;
     vec4 mv = viewMatrix * vec4(vWorld, 1.0);
     vDist = -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -65,6 +68,7 @@ export const cubeFrag = /* glsl */ `
   in vec4 vLook;
   in float vDist;
   flat in vec4 vRot;
+  flat in float vSolid;
   uniform vec3 uCube, uShade, uSun, uRim, uFlag, uFlagInk, uGlow, uSafe, uDanger;
   uniform vec3 uMine, uFace;
   const float BEVEL = 0.375;
@@ -154,6 +158,9 @@ export const cubeFrag = /* glsl */ `
     vec3 base = uCube * (1.0 + (vLook.w - 0.5) * 0.035);
     vec3 shade = uShade;
     float shine = 1.0;
+    // Glass keeps its edges and whatever is painted on it.
+    vec3 reach = abs(vLocal);
+    float ink = mix(0.45, 0.6, flagAmt) * smoothstep(BEVEL - 0.006, BEVEL + 0.006, max(min(reach.x, reach.y), max(min(reach.y, reach.z), min(reach.x, reach.z))));
     if (uStyle > 0) {
       vec2 k = material(faceUv(vLocal), vLook.w);
       base *= mix(k.x, 1.0, flagAmt);
@@ -170,7 +177,9 @@ export const cubeFrag = /* glsl */ `
       float front = vLocal.z > 0.0 && a.z >= max(a.x, a.y) ? 1.0 : 0.0;
       float d = cool > 0.5 ? face(uv / 0.9) : tone0 > 1.5 ? max(abs(x.x - x.y) - 0.055, max(x.x, x.y) - 0.27) : pennant(uv / 0.9);
       float soft = min(fwidth(d), 0.08);
-      base = mix(base, mix(uFlagInk, uMine, cool), (1.0 - smoothstep(-soft, soft, d)) * flagAmt * mix(1.0, front, cool));
+      float drawn = (1.0 - smoothstep(-soft, soft, d)) * flagAmt * mix(1.0, front, cool);
+      base = mix(base, mix(uFlagInk, uMine, cool), drawn);
+      ink = max(ink, drawn * 0.85);
     }
 
     float ndl = dot(N, uLight);
@@ -206,7 +215,7 @@ export const cubeFrag = /* glsl */ `
       col += uGlow * exp(-d * d * 5.0) * uPulseFade[i] * 0.55;
     }
     col = mix(col, uFogColor, fogAt(vDist));
-    pc_fragColor = vec4(col, 1.0);
+    pc_fragColor = vec4(col, mix(vSolid, 1.0, ink * (0.35 * smoothstep(0.0, 0.03, vSolid) + 0.65 * smoothstep(0.05, 0.3, vSolid))));
     #include <colorspace_fragment>
   }
 `;
@@ -217,6 +226,7 @@ export const numberVert = /* glsl */ `
   in vec4 iPos;   // xyz, scale
   in vec4 iLook;  // value, emphasis (0.5 noticed, 1 in question), flip, unused
   uniform float uSize;
+  uniform vec2 uDigit; // smallest share of that size, and the share per unit of distance that keeps a digit readable
   out vec2 vUv;
   out float vDist;
   flat out float vValue;
@@ -226,7 +236,7 @@ export const numberVert = /* glsl */ `
     vValue = iLook.x;
     vEmph = iLook.y;
     vec4 mv = viewMatrix * vec4(iPos.xyz, 1.0);
-    vec2 p = position.xy * uSize * iPos.w;
+    vec2 p = position.xy * uSize * iPos.w * clamp(-mv.z * uDigit.y, uDigit.x, 1.0);
     p.x *= cos(iLook.z);
     mv.xy += p;
     vDist = -mv.z;
@@ -258,7 +268,7 @@ export const numberFrag = /* glsl */ `
     float w = clamp(fwidth(d) * 0.75, 0.004, 0.2);
     float ink = smoothstep(0.75 - w, 0.75 + w, d);
     // A hairline, so that dark digits do not sink into the room. On the grey of the cubes it all but disappears.
-    float rim = mix(0.6, 0.48, min(1.0, vEmph * 2.0));
+    float rim = mix(0.65, 0.52, min(1.0, vEmph * 2.0));
     float halo = max(ink, smoothstep(rim - w, rim + w, d));
     // The number in question sits on a plate, in the colour hints have.
     float asked = clamp(vEmph * 2.0 - 1.0, 0.0, 1.0);

@@ -15,9 +15,15 @@ import { CUBES, type CubeId, type Theme } from './themes';
 
 export const CUBE = 0.9;
 const SPECK = 0.15;
-/** Reach of a digit within its square, and how far one shrinks when another stands in front of it. */
 // How much of a number can be hit, and how much of it is ink.
-const SIZE = 0.72, DIGIT_W = 0.35, DIGIT_H = 0.49, PLATE = 0.32 * SIZE;
+const SIZE = 0.68, DIGIT_W = 0.32, DIGIT_H = 0.49, PLATE = 0.32 * SIZE;
+/** Height of the digits in their square, and the share of their size they keep close up. */
+const INK = 10 / 24, LEAST = 0.76;
+/** Where cubes have dissolved, as a share of the closest zoom, and how fast that goes. */
+const VEIL = 0.76, STEEP = 4.2;
+/** Numbers kept per cube. */
+const BRICK = 14;
+const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 /** What a cell currently looks like. Lags the rules while a cascade plays. */
 const CLOSED = 0, CLEAR = 1, FLAG = 2, MINE = 3, COOL = 4;
 
@@ -78,6 +84,7 @@ export class Stage {
   private line: { u: number; v: number; gap: number }[] = [];
 
   private cubes!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private glass!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private numbers!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private mines!: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private occ: Data3DTexture | null = null;
@@ -133,7 +140,7 @@ export class Stage {
 
     this.u = {
       uOcc: { value: null }, uOccSize: { value: new Vector3(1, 1, 1) }, uCenter: { value: new Vector3() },
-      uLight: { value: new Vector3(0, 1, 0) }, uPitch: { value: 1 }, uAoPower: { value: 1 }, uTime: { value: 0 },
+      uLight: { value: new Vector3(0, 1, 0) }, uPitch: { value: 1 }, uAoPower: { value: 1 }, uTime: { value: 0 }, uVeil: { value: new Vector4(0, 0, 0, 1) },
       uFogColor: { value: new Color() }, uFog: { value: 0.4 }, uFogRange: { value: new Vector2(10, 20) },
       uCube: { value: this.cubeColor }, uShade: { value: new Color() }, uSun: { value: new Color() }, uRim: { value: new Color() },
       uFlag: { value: this.flagColor }, uFlagInk: { value: new Color() }, uGlow: { value: new Color() },
@@ -144,7 +151,7 @@ export class Stage {
       uMine: { value: new Color() }, uFace: { value: this.faceColor }, uStyle: { value: 0 },
       uAtlas: { value: numberAtlas() }, uGrid: { value: new Vector2(ATLAS_COLS, ATLAS_ROWS) },
       uColors: { value: Array.from({ length: 9 }, () => new Color()) }, uHalo: { value: new Color() }, uMono: { value: 0 },
-      uSize: { value: SIZE },
+      uSize: { value: SIZE }, uDigit: { value: new Vector2(LEAST, 0) },
       uTop: { value: new Color() }, uWall: { value: new Color() }, uFloor: { value: new Color() },
       uJoint: { value: new Color() }, uJointAlpha: { value: 0.1 }, uRoom: { value: 0 },
       uInvProj: { value: new Matrix4() }, uCamWorld: { value: new Matrix4() },
@@ -164,7 +171,7 @@ export class Stage {
       return new BoxGeometry(...(size as [number, number, number])).translate(...(at as [number, number, number]));
     })));
     this.outline = new Mesh(mergeGeometries(bars), new MeshBasicMaterial({ depthTest: false, depthWrite: false, transparent: true, opacity: 0.8 }));
-    this.outline.renderOrder = 2;
+    this.outline.renderOrder = 3;
     this.outline.visible = false;
     this.scene.add(room, this.particles.shards, this.particles.smoke, this.outline);
   }
@@ -276,7 +283,7 @@ export class Stage {
   }
 
   private buildMeshes() {
-    for (const m of [this.cubes, this.numbers, this.mines]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
+    for (const m of [this.cubes, this.glass, this.numbers, this.mines]) if (m) { this.scene.remove(m); m.geometry.dispose(); }
     this.occ?.dispose();
     const [nx, ny, nz] = this.game!.topo.dims;
     const occ = new Data3DTexture(new Uint8Array((nx + 2) * (ny + 2) * (nz + 2)), nx + 2, ny + 2, nz + 2);
@@ -302,10 +309,15 @@ export class Stage {
       return m;
     };
     this.cubes = make(this.cubeGeo, cubeVert, cubeFrag, true, this.n * 2, this.cubes);
+    // The same cubes, seen through. Drawn after the numbers, which leave their depth behind so that glass further away stays behind them.
+    this.glass = make(this.cubeGeo, cubeVert, cubeFrag, true, this.n * 2, this.glass);
+    this.glass.material.transparent = true;
+    this.glass.material.depthWrite = false;
+    this.glass.renderOrder = 2;
+    this.bricks = new Float32Array(this.n * 2 * BRICK);
     this.mines = make(this.mineGeo, mineVert, mineFrag, true, this.n, this.mines);
     this.numbers = make(new PlaneGeometry(1, 1), numberVert, numberFrag, false, this.n, this.numbers);
     this.numbers.material.transparent = true;
-    this.numbers.material.depthWrite = false;
     this.soup = new Float32Array(this.n * 8);
     this.soupSlot = new Int32Array(this.n);
     this.cameBack = new Float64Array(this.n);
@@ -772,7 +784,8 @@ export class Stage {
       let t = along;
       if (open) {
         // Numbers are drawn on a plane facing the camera. Wherever ink shows, the number is what gets hit.
-        const size = Math.max(this.sn[k]!, 0.3) * this.digits, room = 0.02, plate = this.em[k]! > 0.5 ? PLATE * this.digits : 0;
+        const grow = this.digits * Math.min(1, Math.max(LEAST, -(px * e[8]! + py * e[9]! + pz * e[10]!) * this.readable));
+        const size = Math.max(this.sn[k]!, 0.3) * grow, room = 0.02, plate = this.em[k]! > 0.5 ? PLATE * grow : 0;
         t = -(px * e[8]! + py * e[9]! + pz * e[10]!) / -(d.x * e[8]! + d.y * e[9]! + d.z * e[10]!);
         const hx = d.x * t - px, hy = d.y * t - py, hz = d.z * t - pz;
         const wide = Math.max(plate, (this.game.values[cell]! > 9 ? 1.6 : 1) * DIGIT_W * size * 0.5 + room);
@@ -782,6 +795,8 @@ export class Stage {
         if (t < ink && this.reachable(cell)) { ink = t; number = cell; }
       } else {
         if (px * px + py * py + pz * pz - along * along > 0.75) continue;
+        // Nobody points at a cube that has all but dissolved.
+        if (!this.held(k) && this.near(-(px * e[8]! + py * e[9]! + pz * e[10]!)) < 0.5) continue;
         const x1 = (px - half) / d.x, x2 = (px + half) / d.x, y1 = (py - half) / d.y, y2 = (py + half) / d.y, z1 = (pz - half) / d.z, z2 = (pz + half) / d.z;
         t = Math.max(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2));
         // The same cube without the padding that closes the seams.
@@ -961,13 +976,54 @@ export class Stage {
   private emT = new Float32Array(0);
   /** Digits are a touch larger on phones. */
   private digits = 1;
+  /** Seen from afar a digit takes the room it needs to be read; closer up it stays small, and leaves the view to the rest. */
+  private get readable() { return (2 * Math.tan((this.rig.camera.fov * Math.PI) / 360) * 14) / (this.size.h * SIZE * this.digits * INK); }
+
+  /** Every cube as last computed: place and size, turn, look, how solid it is by itself and how solid at least. */
+  private bricks = new Float32Array(0);
+  private brickCount = 0;
+  private through: { k: number; far: number; solid: number }[] = [];
+  /** How solid closed and flagged cubes are. A flag is settled, so it need not hide what is still open to question. */
+  private readonly clear = { cube: 1, flag: 0.32 };
+  /** Cubes dissolve as the view moves up to them, so that zooming in leads into the block. 0 gone, 1 as solid as it gets. */
+  private near(depth: number) { return smooth((depth / this.rig.closest - VEIL) * STEEP); }
+  /** Hints and the keyboard cursor stay in sight wherever they are. */
+  private held(k: number) { return this.tone[k] !== 0 || (this.byKey && this.cells[k] === this.hovered); }
+  /** Solid cubes go one way; see-through ones another, far to near. */
+  private layCubes() {
+    const c = this.rig.camera.matrixWorld.elements, br = this.bricks;
+    const arrays = (m: Mesh) => ['iPos', 'iRot', 'iLook'].map((n) => m.geometry.getAttribute(n) as InstancedBufferAttribute);
+    const solids = arrays(this.cubes), glass = arrays(this.glass);
+    const put = (to: InstancedBufferAttribute[], at: number, k: number, solid: number) => {
+      to.forEach((a, j) => { const f = a.array as Float32Array; for (let i = 0; i < 4; i++) f[at * 4 + i] = br[k * BRICK + j * 4 + i]!; });
+      (to[2]!.array as Float32Array)[at * 4 + 3] = Math.min(0.99, br[k * BRICK + 11]!) + Math.round(solid * 255);
+    };
+    let ns = 0;
+    this.through.length = 0;
+    for (let k = 0; k < this.brickCount; k++) {
+      const o = k * BRICK;
+      const depth = (c[12]! - br[o]!) * c[8]! + (c[13]! - br[o + 1]!) * c[9]! + (c[14]! - br[o + 2]!) * c[10]!;
+      if (depth < -1) continue;
+      // The last trace of a cube goes just before the view passes through it.
+      const solid = Math.max(br[o + 13]!, 0.03 * smooth((depth - 1.2) / 1.2) + (br[o + 12]! - 0.03) * this.near(depth));
+      if (solid > 0.99) put(solids, ns++, k, 1);
+      else if (solid > 0.004) this.through.push({ k, far: depth, solid });
+    }
+    this.through.sort((a, b) => b.far - a.far).forEach(({ k, solid }, at) => put(glass, at, k, solid));
+    for (const [mesh, to, count] of [[this.cubes, solids, ns], [this.glass, glass, this.through.length]] as const) {
+      mesh.geometry.instanceCount = count;
+      mesh.visible = count > 0;
+      for (const a of to) { a.clearUpdateRanges(); a.addUpdateRange(0, count * 4); a.needsUpdate = true; }
+    }
+  }
 
   /** Numbers blend, so they are drawn far to near, like real things. The ones in question go on top. Skipped while nothing moves. */
-  private layNumbers() {
+  private layOut() {
     const cam = this.rig.camera.matrixWorld, n = this.soupCount, s = this.soup;
     if (!this.stale && this.seenFrom.equals(cam)) return;
     this.seenFrom.copy(cam);
     this.stale = false;
+    this.layCubes();
     const c = cam.elements;
     if (this.order.length !== n) this.order = Array.from({ length: n }, (_, k) => k);
     for (let k = 0; k < n; k++) {
@@ -990,7 +1046,7 @@ export class Stage {
     const g = this.game!, { dims } = g.topo;
     const W = dims[0] + 2, H = dims[1] + 2;
     const occ = this.occ!.image.data as Uint8Array;
-    const cp = this.cubes.geometry.getAttribute('iPos').array as Float32Array, cr = this.cubes.geometry.getAttribute('iRot').array as Float32Array, cl = this.cubes.geometry.getAttribute('iLook').array as Float32Array;
+    const br = this.bricks, whole = !!this.blast || this.ended === 'won';
     const soup = this.soup;
     const mp = this.mines.geometry.getAttribute('iPos').array as Float32Array, mr = this.mines.geometry.getAttribute('iRot').array as Float32Array, ml = this.mines.geometry.getAttribute('iLook').array as Float32Array;
     const b = this.blast;
@@ -1016,10 +1072,12 @@ export class Stage {
       const gx = this.grid[G]! + (dims[0] - 1) / 2, gy = this.grid[G + 1]! + (dims[1] - 1) / 2, gz = this.grid[G + 2]! + (dims[2] - 1) / 2;
       occ[gx + 1 + W * (gy + 1 + H * (gz + 1))] = Math.min(255, s * s * 255 * occScale);
       if (s > 0.01) {
-        const o = nc++ * 4;
-        cp[o] = x; cp[o + 1] = y; cp[o + 2] = z; cp[o + 3] = s;
-        cr[o] = qx; cr[o + 1] = qy; cr[o + 2] = qz; cr[o + 3] = qw;
-        cl[o] = this.fl[k]!; cl[o + 1] = this.gl[k]!; cl[o + 2] = this.tone[k]!; cl[o + 3] = this.seed[k]!;
+        const o = nc++ * BRICK, fl = this.fl[k]!;
+        br[o] = x; br[o + 1] = y; br[o + 2] = z; br[o + 3] = s;
+        br[o + 4] = qx; br[o + 5] = qy; br[o + 6] = qz; br[o + 7] = qw;
+        br[o + 8] = fl; br[o + 9] = this.gl[k]!; br[o + 10] = this.tone[k]!; br[o + 11] = this.seed[k]!;
+        br[o + 12] = whole ? 1 : (1 - fl) * this.clear.cube + fl * this.clear.flag;
+        br[o + 13] = whole ? 1 : this.held(k) ? Math.min(1, this.gl[k]!) * 0.7 : 0;
       }
       const t = this.sn[k]!;
       if (t > 0.01 && this.value[k]) {
@@ -1033,7 +1091,7 @@ export class Stage {
       if (m > 0.01) {
         if (this.shown[k] === COOL || rising) {
           // Every one of them turns to face the player.
-          const c = nc++ * 4, a = (this.rig.yaw + Math.sin(this.time * 1.9 + this.seed[k]! * 20) * 0.3) / 2;
+          const c = nc++ * BRICK, a = (this.rig.yaw + Math.sin(this.time * 1.9 + this.seed[k]! * 20) * 0.3) / 2;
           const hop = this.ended === 'won' && !this.reducedMotion ? Math.abs(Math.sin(this.time * 2.6 + this.seed[k]! * 20)) * 0.16 : 0;
           let size = m * 0.86;
           if (this.photo[k]! > 0) {
@@ -1043,9 +1101,10 @@ export class Stage {
             x += (u * cy - x) * w; y += (v - y) * w + arc; z += (-u * sy - z) * w;
             size *= 1 + (gap - 1) * w;
           }
-          cp[c] = x; cp[c + 1] = y + hop + rising * rising * 3.4; cp[c + 2] = z; cp[c + 3] = size;
-          cr[c] = 0; cr[c + 1] = Math.sin(a); cr[c + 2] = 0; cr[c + 3] = Math.cos(a);
-          cl[c] = 0; cl[c + 1] = 0; cl[c + 2] = 3; cl[c + 3] = this.seed[k]!;
+          br[c] = x; br[c + 1] = y + hop + rising * rising * 3.4; br[c + 2] = z; br[c + 3] = size;
+          br[c + 4] = 0; br[c + 5] = Math.sin(a); br[c + 6] = 0; br[c + 7] = Math.cos(a);
+          br[c + 8] = 0; br[c + 9] = 0; br[c + 10] = 3; br[c + 11] = this.seed[k]!;
+          br[c + 12] = br[c + 13] = 1;
           continue;
         }
         const o = nm++ * 4;
@@ -1054,7 +1113,8 @@ export class Stage {
         ml[o] = 0; ml[o + 1] = this.heat[k]!; ml[o + 2] = 0; ml[o + 3] = this.seed[k]!;
       }
     }
-    for (const [mesh, count] of [[this.cubes, nc], [this.numbers, nn], [this.mines, nm]] as const) {
+    this.brickCount = nc;
+    for (const [mesh, count] of [[this.numbers, nn], [this.mines, nm]] as const) {
       mesh.geometry.instanceCount = count;
       mesh.visible = count > 0;
       if (mesh === this.numbers) continue;
@@ -1081,6 +1141,8 @@ export class Stage {
     // Sun from above, always a little behind the viewer's left shoulder so no side is ever lost in the dark.
     const e = cam.matrixWorld.elements;
     (u.uLight!.value as Vector3).set(-e[0]! * 0.5 + e[8]! * 0.62, 0.95 + e[9]! * 0.3, -e[2]! * 0.5 + e[10]! * 0.62).normalize();
+    const f = STEEP / this.rig.closest;
+    (u.uVeil!.value as Vector4).set(-e[8]! * f, -e[9]! * f, -e[10]! * f, (e[8]! * e[12]! + e[9]! * e[13]! + e[10]! * e[14]!) * f - VEIL * STEEP);
     const d = this.rig.distance, r = Math.hypot(...this.game!.topo.dims) * 0.5 * this.pitch;
     (u.uFogRange!.value as Vector2).set(d - r * 0.45, d + r * 1.15);
     (u.uInvProj!.value as Matrix4).copy(cam.projectionMatrixInverse);
@@ -1091,7 +1153,9 @@ export class Stage {
       if (p) (u.uPulse!.value as Vector4[])[i]!.set(p.c.x, p.c.y, p.c.z, p.age * p.speed);
       (u.uPulseFade!.value as number[])[i] = p ? (1 - p.age / 1.4) ** 2 : 0;
     }
-    this.layNumbers();
+    const digit = u.uDigit!.value as Vector2;
+    digit.y = this.readable;
+    this.layOut();
     this.trace();
     this.particles.flush();
     this.renderer.render(this.scene, cam);

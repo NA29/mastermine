@@ -76,7 +76,7 @@ async function boot() {
     measure();
     setTimeout(measure, 900); // once the menu has slid into place
   });
-  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; void app.status.value; void app.verdict.value; void outcome.value; void race.room.value; void app.language.value; requestAnimationFrame(measure); });
+  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; void app.status.value; void outcome.value; void race.room.value; void app.language.value; requestAnimationFrame(measure); });
   effect(() => { canvas.setAttribute('aria-label', t('boardLabel')); });
   render(<App />, ui);
   measure();
