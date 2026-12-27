@@ -4,7 +4,7 @@ import { fairCap, generate } from '../../src/core/generator';
 import { LEVELS, MISSIONS, ZONES, daily, dayKey, levelSpec } from '../../src/core/levels';
 import { SHAPES, topology, type Dims } from '../../src/core/topology';
 import { hint } from '../../src/core/hint';
-import en from '../../src/i18n/en';
+import { WORDS } from '../../src/words';
 import { TUTORIAL, TUTORIAL_START } from '../../src/app/tutorial';
 
 /** Solvable, and with every mine that was asked for. */
@@ -18,7 +18,7 @@ describe('content', () => {
     expect(MISSIONS.length).toBeGreaterThanOrEqual(20);
     expect(new Set(MISSIONS.map((s) => s.zone)).size).toBe(ZONES.length);
     expect(MISSIONS.map((s) => s.id)).toEqual(MISSIONS.map((_, k) => k + 1));
-    expect(new Set(MISSIONS.map((s) => en[`m${s.id}` as 'm1'])).size).toBe(MISSIONS.length);
+    expect(new Set(MISSIONS.map((s) => WORDS[`m${s.id}` as 'm1'])).size).toBe(MISSIONS.length);
   });
   it.each(MISSIONS.map((s) => [s.id, s] as const))('mission %i can always be solved without guessing', (_id, s) => {
     const topo = topology(s.spec.shape, s.spec.dims);

@@ -1,7 +1,6 @@
 import { COUNTED, COUNT_LEVELS } from '../src/online/wire';
 import { Refuse, body, json, type Env } from './http';
 
-const LANGS = ['en', 'fr', 'es', 'de', 'pt'];
 const has = <T extends string>(list: readonly T[], v: unknown): v is T => list.some((x) => x === v);
 
 /** Add to the day's totals. Only words from fixed lists get in, so nothing personal can. */
@@ -15,9 +14,8 @@ export async function pulse(req: Request, env: Env): Promise<Response> {
   }
   if (b.visit !== undefined) {
     const v = b.visit as Record<string, unknown> | null;
-    if (!v || !has(LANGS, v.lang)) throw new Refuse(400, 'shape');
+    if (!v || typeof v !== 'object') throw new Refuse(400, 'shape');
     bump('visit', '-', v.back ? 'back' : 'new');
-    bump('lang', '-', v.lang);
     bump('device', '-', v.touch ? 'touch' : 'desk');
   }
   const day = new Date().toISOString().slice(0, 10);

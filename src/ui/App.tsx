@@ -6,7 +6,7 @@ import { TUTORIAL, lessonText } from '../app/tutorial';
 import { MISSIONS, daily } from '../core/levels';
 import { encode } from '../core/challenge';
 import { readRaw, write } from '../app/store';
-import { lang, t, type Key } from '../i18n';
+import { t, type Key } from '../words';
 import * as day from '../online/daily';
 import * as race from '../online/race';
 import { sound } from '../audio/sound';
@@ -251,7 +251,7 @@ function Outcome() {
     </section>
   );
 }
-const decimal = (n: number) => n.toLocaleString(lang.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const decimal = (n: number) => n.toLocaleString('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** Duels are often closer than a second. */
 export const exact = (s: number) => `${a.formatTime(s)}${decimal(Math.floor((s % 1) * 10) / 10).slice(1)}`;
 function against(mine: number, theirs: number) {

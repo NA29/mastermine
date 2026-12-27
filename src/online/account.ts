@@ -2,7 +2,7 @@ import { signal } from '@preact/signals';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import * as a from '../app/session';
 import { cleanLog, readRaw, write } from '../app/store';
-import { t } from '../i18n';
+import { t } from '../words';
 import { call, deviceId, why } from './api';
 import type { Me } from './wire';
 

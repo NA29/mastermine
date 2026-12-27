@@ -7,7 +7,7 @@ import { MISSIONS, daily, dayKey, levelSpec, type LevelId } from '../core/levels
 import { ACTS, MAX_STEPS, apply, rating, type Act, type Step } from '../core/replay';
 import { freshSeed } from '../core/rng';
 import type { ShapeId } from '../core/topology';
-import { guess, speak, t, type Lang } from '../i18n';
+import { t } from '../words';
 import type { Stage } from '../render/stage';
 import { THEMES, type CubeId, type ThemeId } from '../render/themes';
 import { layOut } from './layout';
@@ -51,7 +51,6 @@ export const themeId = computed<ThemeId>(() => {
   return id !== 'auto' && earned(`theme:${id}`, log.value) ? id : prefersDark.value ? 'night' : 'classic';
 });
 export const cubeId = computed<CubeId>(() => (earned(`cubes:${settings.value.cubes}`, log.value) ? settings.value.cubes : 'keys'));
-export const language = computed<Lang>(() => (settings.value.lang === 'auto' ? guess() : settings.value.lang));
 export const calm = computed(() => settings.value.motion === 'reduced' || (settings.value.motion === 'auto' && prefersCalm.value));
 export const set = <K extends keyof Settings>(k: K, v: Settings[K]) => {
   settings.value = { ...settings.value, [k]: v };
@@ -176,7 +175,6 @@ class Session {
     };
     effect(() => stage.setTheme(THEMES[themeId.value]));
     effect(() => stage.setCubes(cubeId.value));
-    effect(() => void speak(language.value));
     effect(() => { stage.setReducedMotion(calm.value); });
     effect(() => stage.setPlainNumbers(settings.value.plainNumbers));
     effect(() => {

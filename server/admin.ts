@@ -121,7 +121,7 @@ function draw(data) {
   pick.onchange = quit; quit();
   main.append(card('half', 'Where players leave', 'Unfinished games nobody came back to, by share of the block cleared', hole), card('half', 'Where players hit a mine', 'The same game, by share of the block cleared', hole2));
   main.lastChild.previousSibling.querySelector('p').after(pick);
-  main.append(card('half', 'Language', 'Share of visits', bars(['en', 'fr', 'es', 'de', 'pt'].map((k) => ({ label: k, value: sum('lang', '-', k) })).sort((a, b) => b.value - a.value))), card('half', 'Device', 'Share of visits', bars([['Touch', 'touch'], ['Computer', 'desk']].map(([label, k]) => ({ label, value: sum('device', '-', k) })))));
+  main.append(card('half', 'Device', 'Share of visits', bars([['Touch', 'touch'], ['Computer', 'desk']].map(([label, k]) => ({ label, value: sum('device', '-', k) })))));
   strike(main);
 }
 function strike(main) {

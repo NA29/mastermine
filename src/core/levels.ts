@@ -15,7 +15,7 @@ export function levelSpec(level: LevelId, shape: ShapeId, mode: Mode, seed: numb
   return { shape, dims, mode, seed, noGuess, mines: Math.max(3, Math.round(topology(shape, dims).cells.length * density)) };
 }
 
-/** Mission and zone names are texts, so they live in `i18n` under `m1` to `m24` and these. */
+/** Mission and zone names are texts, so they live in `words.ts` under `m1` to `m24` and these. */
 export const ZONES = ['zSmall', 'zOdd', 'zBig', 'zDense', 'zLast'] as const;
 
 export interface Mission {

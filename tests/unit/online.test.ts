@@ -11,12 +11,7 @@ import { ACTS, MAX_STEPS, apply, isStep, rating, replay, type Act, type Step } f
 import { hash } from '../../src/core/rng';
 import { SHAPES, topology } from '../../src/core/topology';
 import { BOARD_VERSION } from '../../src/core/version';
-import de from '../../src/i18n/de';
-import en from '../../src/i18n/en';
-import es from '../../src/i18n/es';
-import fr from '../../src/i18n/fr';
-import pt from '../../src/i18n/pt';
-import { fill } from '../../src/i18n';
+import { WORDS, t, type Key } from '../../src/words';
 import { CUBES, THEMES } from '../../src/render/themes';
 import { publicName } from '../../server/names';
 
@@ -192,19 +187,15 @@ describe('unlocks', () => {
   });
 });
 
-describe('languages', () => {
-  const holes = (s: string) => [...new Set([...s.matchAll(/\{(\w+)/g)].map((m) => m[1]))].sort();
-  it.each(Object.entries({ fr, es, de, pt }))('%s says everything English says', (l, pack) => {
-    expect(Object.keys(pack).sort()).toEqual(Object.keys(en).sort());
-    for (const [k, s] of Object.entries(pack)) {
-      const src = en[k as keyof typeof en];
-      // Some languages need the number twice or the name in another form, but none may lose or invent a value.
-      const need = holes(src).filter((h) => !['level', 'lev', 'low', 'shape'].includes(h) || !k.startsWith('board'));
-      expect(holes(s).filter((h) => !['level', 'lev', 'low', 'shape'].includes(h) || !k.startsWith('board')), k).toEqual(need);
-      expect((s.match(/\*/g) ?? []).length, k).toBe((src.match(/\*/g) ?? []).length);
-      expect(s, k).not.toMatch(/^\s|\s$|—|–| {2}/);
-      const one = new Intl.PluralRules(l);
-      for (const n of [1, 2, 7]) expect(fill(s, { n, of: 9, a: n, b: 3, k: n, m: n, c: 4, x: 1, y: 2, z: 3, v: 5, id: 1, time: '1:00', name: 'A', tool: 'T', day: 'D', shape: 'S', low: 's', level: 'L', lev: 'l', dims: '5', why: 'W', to: 1 }, one), k).not.toMatch(/[{}|#]|undefined/);
+describe('words', () => {
+  const values = { of: 9, a: 2, b: 3, k: 2, m: 2, c: 4, x: 1, y: 2, z: 3, v: 5, id: 1, time: '1:00', name: 'A', tool: 'T', day: 'D', shape: 'S', low: 's', level: 'L', dims: '5', why: 'W', to: 1 };
+  it('leave no gap or stray sign once filled in', () => {
+    for (const k of Object.keys(WORDS) as Key[]) {
+      expect(WORDS[k], k).not.toMatch(/^\s|\s$|—|–| {2}/);
+      for (const n of [1, 2, 7]) expect(t(k, { ...values, n }), k).not.toMatch(/[{}|#]|undefined/);
     }
+  });
+  it('pick one or many', () => {
+    expect([0, 1, 2].map((n) => t('minesLeft', { n }))).toEqual(['0 mines left', '1 mine left', '2 mines left']);
   });
 });

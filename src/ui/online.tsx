@@ -4,7 +4,7 @@ import { sound } from '../audio/sound';
 import { cleanName } from '../core/challenge';
 import { LEVELS, daily, dayKey, levelSpec } from '../core/levels';
 import { topology } from '../core/topology';
-import { t } from '../i18n';
+import { t } from '../words';
 import * as account from '../online/account';
 import * as day from '../online/daily';
 import * as race from '../online/race';

@@ -1,5 +1,5 @@
 import { FLAGGED, HIDDEN, type BoardSpec, type Game } from '../core/game';
-import { t } from '../i18n';
+import { t } from '../words';
 import type { Tone } from '../render/stage';
 
 export type Pointer = 'mouse' | 'trackpad' | 'touch';

@@ -8,7 +8,7 @@ import type { Mode } from '../core/game';
 import { fairCap } from '../core/generator';
 import { LEVELS, MISSIONS, ZONES, dayKey, levelSpec, type LevelId } from '../core/levels';
 import { SHAPES, topology, type ShapeId } from '../core/topology';
-import { LANGS, lang, t, type Key, type Lang } from '../i18n';
+import { t, type Key } from '../words';
 import * as account from '../online/account';
 import { muzzled } from '../online/pulse';
 import * as race from '../online/race';
@@ -149,7 +149,7 @@ export function Stats() {
         <div><dt>{t('games')}</dt><dd>{played}</dd></div>
         <div><dt>{t('won')}</dt><dd>{Math.round((won / played) * 100)}%</dd></div>
         <div><dt>{t('timePlayed')}</dt><dd>{a.formatTime(l.seconds)}</dd></div>
-        <div><dt>{t('cubesOpened')}</dt><dd>{l.cubes.toLocaleString(lang.value)}</dd></div>
+        <div><dt>{t('cubesOpened')}</dt><dd>{l.cubes.toLocaleString('en')}</dd></div>
       </dl>
       {rows.length > 0 && (
         <>
@@ -158,7 +158,7 @@ export function Stats() {
             <tbody>{rows.map(({ k, e }) => (
               <tr key={k}>
                 <th>{keyName(k)}</th><td>{e.best === null ? t('none') : a.formatTime(e.best)}</td><td>{t('nOf', { n: e.won, of: e.played })}</td><td>{e.bestStreak}</td>
-                <td>{e.speed ? e.speed.toLocaleString(lang.value, { maximumFractionDigits: 1, minimumFractionDigits: 1 }) : ''}</td><td>{e.thrift ? `${Math.round(e.thrift * 100)}%` : ''}</td>
+                <td>{e.speed ? e.speed.toLocaleString('en', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) : ''}</td><td>{e.thrift ? `${Math.round(e.thrift * 100)}%` : ''}</td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -239,8 +239,6 @@ export function Settings() {
       <Row name={t('volume')}><Slider hide label={t('volume')} min={0} max={1} step={0.05} value={s.volume} show={`${Math.round(s.volume * 100)}%`} onInput={(v) => { a.set('volume', v); sound.tick(); }} /></Row>
       {'vibrate' in navigator && a.coarse.value && <Toggle k="haptics" name={t('vibration')} />}
       <Row name={t('effects')} about={t('effectsAbout')}><Choice label={t('effects')} value={s.motion} options={[['auto', t('auto')], ['full', t('full')], ['reduced', t('less')]]} onPick={(v) => a.set('motion', v)} /></Row>
-      <h3>{t('language')}</h3>
-      <Choice label={t('language')} value={s.lang} options={[['auto', t('auto')], ...(Object.entries(LANGS) as [Lang, string][])]} onPick={(v) => a.set('lang', v)} />
       <h3>{t('account')}</h3>
       <Account />
       <h3>{t('data')}</h3>
@@ -262,7 +260,7 @@ function Account() {
   );
   return (
     <>
-      <p class="say">{t('signedIn')}{at && ` ${t('syncedAt', { time: new Date(at).toLocaleTimeString(lang.value, { hour: 'numeric', minute: '2-digit' }) })}`}</p>
+      <p class="say">{t('signedIn')}{at && ` ${t('syncedAt', { time: new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' }) })}`}</p>
       <div class="acts"><button onClick={() => void account.signOut()}>{t('signOut')}</button><button onClick={() => { if (!sure) return setSure(true); setSure(false); void account.deleteAccount(); }}>{t(sure ? 'deleteSure' : 'deleteAccount')}</button></div>
     </>
   );

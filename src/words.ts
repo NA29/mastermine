@@ -1,4 +1,5 @@
-export default {
+/** Every text in the game. `{n}` is a value. `{n|cube|# cubes}` picks by number, and # is the number. */
+export const WORDS = {
   tagline: '3D minesweeper. No guessing.',
 
   continue: 'Continue', learn: 'Learn to play', twoMinutes: 'Two minutes', newGame: 'New game', daily: 'Daily', missions: 'Missions',
@@ -73,7 +74,7 @@ export default {
   plain: 'Single-colour numbers', plainAbout: 'Tell them apart by shape, not colour', pace: 'Pace', paceAbout: 'Show how far ahead of your best win you are',
   numberHelp: 'Numbers', numberHelpAbout: 'For easy mode and missions. Competitive games, dailies, races and challenges leave all of this off.', tidy: 'Finished numbers go away', tidyAbout: 'Once every cube around them is open or flagged', highlight: 'Light up what a number touches', highlightAbout: 'When you point at it or tap it. No records while this is on', around: 'Open around finished numbers', aroundAbout: 'Once all its mines are flagged, the rest around a number opens: when you click it, or by itself with the last flag. A wrong flag can set off a mine. No records while this is on', off: 'Off', onClick: 'On click', onFlag: 'On last flag',
   soundMotion: 'Sound and motion', volume: 'Volume', vibration: 'Vibration', effects: 'Effects', effectsAbout: 'Less: no shaking, no flying pieces, no waiting', full: 'Full', less: 'Less',
-  language: 'Language', data: 'Your data', counts: 'Help improve the game', countsAbout: 'Adds anonymous counts, such as games started and finished. Nothing that says who you are.', privacy: 'What is stored, and where',
+  data: 'Your data', counts: 'Help improve the game', countsAbout: 'Adds anonymous counts, such as games started and finished. Nothing that says who you are.', privacy: 'What is stored, and where',
 
   account: 'Keep your progress', accountAbout: 'Sign in with a passkey to see the same progress on every device. No email and no password: your phone or computer checks that it is you.',
   makeKey: 'Create a passkey', haveKey: 'I have one', signedIn: 'Signed in. Your progress is kept with your passkey.', syncedAt: 'Last synced {time}', signOut: 'Sign out', deleteAccount: 'Delete my account', deleteSure: 'Tap again to delete it',
@@ -109,6 +110,16 @@ export default {
   p2: '*Leaderboard.* Playing the daily online stores a random number for this browser, your time, your moves and the name you typed, if any. They are deleted after 60 days.',
   p3: '*Races.* A room keeps the names and moves of its players for as long as it is open, and nothing afterwards.',
   p4: '*Passkey.* If you create one, the server stores its public half, a copy of your stats and your nickname, if any. One cookie keeps you signed in. No email. Deleting your account deletes all of it at once, except leaderboard times, which go after their 60 days.',
-  p5: '*Anonymous counts.* Totals per day, such as how many medium boards were started and how many were won, with the language and whether it was a touch screen. No identifier, address or cookie, so they cannot be traced to anyone. The switch in Settings turns them off, and so does your browser\'s Do Not Track or Global Privacy Control.',
+  p5: '*Anonymous counts.* Totals per day, such as how many medium boards were started and how many were won, and whether it was on a touch screen. No identifier, address or cookie, so they cannot be traced to anyone. The switch in Settings turns them off, and so does your browser\'s Do Not Track or Global Privacy Control.',
   p6: '*Challenge links.* Everything is in the link itself. The server never sees it.',
 } as const satisfies Record<string, string>;
+
+export type Key = keyof typeof WORDS;
+
+export function t(k: Key, p?: Record<string, string | number>): string {
+  if (!p) return WORDS[k];
+  return WORDS[k].replace(/\{(\w+)(?:\|([^|}]*)\|([^}]*))?\}/g, (_, name: string, one?: string, many?: string) => {
+    const v = String(p[name] ?? '');
+    return one === undefined ? v : (v === '1' ? one : many!).replaceAll('#', v);
+  });
+}

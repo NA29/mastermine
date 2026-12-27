@@ -2,12 +2,11 @@ import type { RunKind } from '../app/store';
 import type { Mode } from '../core/game';
 import type { LevelId } from '../core/levels';
 import type { ShapeId } from '../core/topology';
-import { lang, t, type Key } from '../i18n';
+import { t, type Key } from '../words';
 
-/** "Medium sphere, defuse". Languages order and inflect this differently, so they get every part. */
+/** "Medium sphere, defuse". */
 export function blockName(level: string, shape: ShapeId, mode: Mode | string) {
-  const s = t(shape);
-  return t(mode === 'sweep' ? 'boardDefuse' : 'boardName', { level, lev: level.toLocaleLowerCase(lang.value), shape: s, low: s.toLocaleLowerCase(lang.value) });
+  return t(mode === 'sweep' ? 'boardDefuse' : 'boardName', { level, low: t(shape).toLowerCase() });
 }
 /** The name of a block set up by the player, from the key its stats are kept under. */
 export function keyName(key: string) {

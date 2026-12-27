@@ -1,4 +1,4 @@
-import { t, type Key } from '../i18n';
+import { t, type Key } from '../words';
 import { FLAGGED, HIDDEN, OPEN, type Game } from './game';
 import { Solver, type Deduction } from './solver';
 

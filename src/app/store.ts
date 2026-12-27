@@ -2,14 +2,12 @@ import type { BoardSpec, Saved } from '../core/game';
 import { MISSIONS } from '../core/levels';
 import { isStep, MAX_STEPS, type Step } from '../core/replay';
 import { SHAPES } from '../core/topology';
-import { isLang, type Lang } from '../i18n';
 import { cleanName } from '../core/challenge';
 import { CUBES, THEMES, type CubeId, type ThemeId } from '../render/themes';
 
 export interface Settings {
   theme: ThemeId | 'auto';
   cubes: CubeId;
-  lang: Lang | 'auto';
   /** The name other players see. Optional. */
   nick: string;
   /** Show how far ahead of the best win the player is. */
@@ -36,7 +34,7 @@ export interface Settings {
   motion: 'auto' | 'full' | 'reduced';
 }
 export const DEFAULTS: Settings = {
-  theme: 'auto', cubes: 'keys', lang: 'auto', nick: '', pace: true, share: true, volume: 0.8, scroll: 'auto', invert: false, sensitivity: 1,
+  theme: 'auto', cubes: 'keys', nick: '', pace: true, share: true, volume: 0.8, scroll: 'auto', invert: false, sensitivity: 1,
   noGuess: true, plainNumbers: false, easy: false, highlight: false, around: 'off', tidy: true, zoomNumbers: false, haptics: true, motion: 'auto',
 };
 
@@ -124,7 +122,7 @@ export function readSettings(): Settings {
   const within = (v: number, lo: number, hi: number, or: number) => (v >= lo && v <= hi ? v : or);
   return {
     ...s, theme: s.theme !== 'auto' && Object.hasOwn(THEMES, s.theme) ? s.theme : 'auto',
-    cubes: CUBES.find((c) => c === s.cubes) ?? 'keys', lang: isLang(s.lang) ? s.lang : 'auto', nick: cleanName(s.nick),
+    cubes: CUBES.find((c) => c === s.cubes) ?? 'keys', nick: cleanName(s.nick),
     around: s.around === 'click' || s.around === 'flag' ? s.around : 'off',
     volume: within(s.volume, 0, 1, DEFAULTS.volume), sensitivity: within(s.sensitivity, 0.1, 5, DEFAULTS.sensitivity),
   };

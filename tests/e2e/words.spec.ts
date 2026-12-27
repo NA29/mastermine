@@ -18,15 +18,13 @@ const spills = (page: Page) => page.evaluate(() => {
   return out;
 });
 const SIZES = { phone: [390, 844], small: [360, 640], side: [844, 390], desk: [1280, 800] } as const;
-const first: Record<string, string> = { en: 'New game', fr: 'Nouvelle partie', es: 'Nueva partida', de: 'Neues Spiel', pt: 'Novo jogo' };
 
-for (const lang of Object.keys(first)) test(`${lang} fits everywhere`, async ({ browser }) => {
+test('every text fits everywhere', async ({ browser }) => {
   await Promise.all(Object.entries(SIZES).map(async ([size, [width, height]]) => {
     const touch = size !== 'desk', c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), page = await c.newPage();
     const bad: string[] = [], look = async (where: string) => { for (const s of await spills(page)) bad.push(`${size} ${where}: ${s}`); };
-    const errors = await visit(page, { settings: { lang, motion: 'reduced', volume: 0 } });
-    await expect(page.getByRole('button', { name: first[lang] })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
+    const errors = await visit(page, { settings: { motion: 'reduced', volume: 0 } });
+    await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
     await page.waitForTimeout(400);
     await look('new player');
     await page.evaluate((stars) => {
@@ -63,13 +61,4 @@ for (const lang of Object.keys(first)) test(`${lang} fits everywhere`, async ({ 
     expect(errors).toEqual([]);
     await c.close();
   }));
-});
-test('the language follows the browser, and changes on the spot', async ({ browser }) => {
-  const c = await browser.newContext({ locale: 'fr-CA' }), page = await c.newPage();
-  await visit(page);
-  await page.getByRole('button', { name: 'Réglages' }).click();
-  await page.getByRole('radio', { name: 'Deutsch' }).click();
-  await expect(page.getByRole('heading', { name: 'Optionen' })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Neues Spiel' })).toBeVisible();
 });

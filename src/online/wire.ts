@@ -55,5 +55,5 @@ export const COUNTED = ['start', 'won', 'lost', 'left', 'back'] as const;
 export const COUNT_LEVELS = ['easy', 'medium', 'hard', 'custom', 'mission', 'daily', 'challenge', 'race', 'tutorial'] as const;
 export interface Pulse {
   games: { what: (typeof COUNTED)[number]; level: (typeof COUNT_LEVELS)[number]; tenth: number }[];
-  visit?: { back: boolean; lang: string; touch: boolean };
+  visit?: { back: boolean; touch: boolean };
 }

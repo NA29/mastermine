@@ -41,7 +41,6 @@ move between cubes, `Esc` steps back out of anything. Everything is listed under
 - **No guessing**: every new board is proven solvable by logic from the first cube you open.
 - **Hints that explain themselves**, take-backs, a lesson, reduced motion, single-colour numbers.
 - **Themes and cube styles** to earn by playing.
-- **Five languages**: English, French, Spanish, German, Portuguese.
 - **Progress on every device** with a passkey. No email, no password. Optional.
 
 ## How it is built
@@ -57,7 +56,7 @@ It keeps anonymous daily totals and nothing about anybody. How that works, and h
     src/ui       menus and in-game controls.
     src/audio    sound synthesis.
     src/online   leaderboard, races, accounts, anonymous counts.
-    src/i18n     the words, in five languages.
+    src/words.ts every text in the game.
     server       the Worker.
 
 [docs/SPEC.md](docs/SPEC.md) has the requirements and the reasoning behind them.

@@ -1,6 +1,5 @@
 import * as a from '../app/session';
 import { readRaw, write } from '../app/store';
-import { lang } from '../i18n';
 import type { Pulse } from './wire';
 
 /* Anonymous totals. What leaves here is "one medium game was started", never who, where or when exactly. */
@@ -42,7 +41,7 @@ export function startPulse() {
     const last: unknown = readRaw('seen');
     if (last === a.today.value) return;
     write('seen', a.today.value);
-    visit = { back: typeof last === 'string', lang: lang.value, touch: a.coarse.value };
+    visit = { back: typeof last === 'string', touch: a.coarse.value };
     timer ||= window.setTimeout(flush, 5000);
   };
   setTimeout(hello, 3000);

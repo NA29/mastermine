@@ -8,7 +8,7 @@ import { Stage } from './render/stage';
 import { THEMES } from './render/themes';
 import { App } from './ui/App';
 import { decode } from './core/challenge';
-import { speak, t } from './i18n';
+import { t } from './words';
 import { startAccount } from './online/account';
 import { outcome, startDaily } from './online/daily';
 import { startPulse } from './online/pulse';
@@ -38,10 +38,8 @@ function arrive() {
 }
 
 async function boot() {
-  // Show the title once, in its own letters and the right language.
-  const words = Promise.race([speak(app.language.value), new Promise((r) => setTimeout(r, 2500))]);
+  // Show the title once, in its own letters.
   await Promise.race([document.fonts.load(`700 17px ${FONT}`), new Promise((r) => setTimeout(r, 2500))]).catch(() => {});
-  await words;
   let stage: Stage;
   try { stage = new Stage(canvas); } catch { return unsupported(); }
 
@@ -76,7 +74,7 @@ async function boot() {
     measure();
     setTimeout(measure, 900); // once the menu has slid into place
   });
-  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; void app.status.value; void outcome.value; void race.room.value; void app.language.value; requestAnimationFrame(measure); });
+  effect(() => { void app.lesson.value; void app.hint.value; void app.result.value; void app.revealed.value; void app.status.value; void outcome.value; void race.room.value; requestAnimationFrame(measure); });
   effect(() => { canvas.setAttribute('aria-label', t('boardLabel')); });
   render(<App />, ui);
   measure();
