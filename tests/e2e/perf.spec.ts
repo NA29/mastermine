@@ -44,3 +44,26 @@ test('rests when nothing moves', async ({ page }) => {
   say('idle', idle);
   expect(idle.frames / 1.5).toBeLessThan(36);
 });
+
+test('10x10x10 half played, every number kept, from outside and from within', async ({ page }) => {
+  await visit(page, { settings: { motion: 'full', competitive: true } });
+  await page.evaluate(() => { const { session } = window.determine; session.free('hard', 'block', 'classic'); session.primary(555); });
+  await expect.poll(() => app(page, 'status')).toBe('playing');
+  await page.evaluate(() => { const { session: s, stage } = window.determine, g = s.game; for (const c of g.topo.cells) if (!g.over && g.progress < 0.5 && !g.state[c]) stage.play(g.mines[c] ? g.mark(c) : g.open(c), c); });
+  await settle(page);
+  const spin = async () => {
+    await page.mouse.move(700, 450); await page.mouse.down();
+    for (let k = 0; k < 90; k++) await page.mouse.move(700 + 300 * Math.sin(k / 9), 450 + 90 * Math.cos(k / 7));
+    await page.mouse.up();
+  };
+  for (const [name, zoom] of [['outside', 1], ['at the wall', 0.3], ['within', 0.16]] as const) {
+    await page.evaluate((z) => { const { rig } = window.determine.stage; rig.halt(); rig.home(z); }, zoom);
+    await settle(page);
+    const r = await measure(page, 300, spin);
+    say(name, r);
+    expect(r.fps).toBeGreaterThan(57);
+    expect(r.frame95).toBeLessThan(18.5);
+    expect(r.res).toBe(1);
+    expect(r.cpu95).toBeLessThan(4);
+  }
+});

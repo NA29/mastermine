@@ -217,6 +217,8 @@ export const cubeFrag = /* glsl */ `
     col = mix(col, uFogColor, fogAt(vDist));
     pc_fragColor = vec4(col, mix(vSolid, 1.0, ink * (0.35 * smoothstep(0.0, 0.03, vSolid) + 0.65 * smoothstep(0.05, 0.3, vSolid))));
     #include <colorspace_fragment>
+    // Colours are laid over what is behind them ready-mixed. Red glass has a light of its own: over a green room plain red would turn brown.
+    pc_fragColor.rgb = pc_fragColor.rgb * pc_fragColor.a + uFlag * (0.24 * flagAmt * (1.0 - pc_fragColor.a) * smoothstep(0.05, 0.3, vSolid));
   }
 `;
 

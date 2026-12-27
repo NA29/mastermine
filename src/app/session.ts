@@ -510,7 +510,6 @@ class Session {
     const out = this.game.spec.mines - l.mines.length;
     this.game.place(l.mines, l.proven);
     this.fewest = rating(this.game.topo, l.mines, this.game.spec.mode);
-    this.began = Date.now();
     this.lastTick = performance.now();
     spec.value = this.game.spec;
     if (out) say(t('sayTookOut', { n: out }));
@@ -522,8 +521,10 @@ class Session {
   /** Moves before the first cube, which can only be flags, count as made at the start. */
   private record(act: Act, cell: number) {
     if (!this.steps) return;
-    const last = this.steps.at(-1)?.[0] ?? 0;
-    const s: Step = [this.began ? Math.max(last, Date.now() - this.began) : 0, ACTS.indexOf(act), cell];
+    const last = this.steps.at(-1)?.[0] ?? 0, now = Date.now();
+    // The first cube is the start of the clock, to the millisecond. The server holds the daily to that.
+    if (act === 'open') this.began ||= now;
+    const s: Step = [this.began ? Math.max(last, now - this.began) : 0, ACTS.indexOf(act), cell];
     this.steps.push(s);
     if (this.steps.length > MAX_STEPS) this.steps = null;
     for (const f of this.on.step) f(s);

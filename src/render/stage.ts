@@ -16,9 +16,9 @@ import { CUBES, type CubeId, type Theme } from './themes';
 export const CUBE = 0.9;
 const SPECK = 0.15;
 // How much of a number can be hit, and how much of it is ink.
-const SIZE = 0.68, DIGIT_W = 0.32, DIGIT_H = 0.49, PLATE = 0.32 * SIZE;
+const SIZE = 0.72, DIGIT_W = 0.32, DIGIT_H = 0.49, PLATE = 0.32 * SIZE;
 /** Height of the digits in their square, and the share of their size they keep close up. */
-const INK = 10 / 24, LEAST = 0.76;
+const INK = 10 / 24, LEAST = 0.68;
 /** Where cubes have dissolved, as a share of the closest zoom, and how fast that goes. */
 const VEIL = 0.76, STEEP = 4.2;
 /** Numbers kept per cube. */
@@ -218,7 +218,7 @@ export class Stage {
 
   resize(w: number, h: number, pad: Pad) {
     const same = this.size.w === w && this.size.h === h;
-    if (!same) { this.size = { w, h }; this.applySize(); this.digits = w <= 640 ? 1.14 : 1; this.u.uSize!.value = SIZE * this.digits; }
+    if (!same) { this.size = { w, h }; this.applySize(); this.digits = w <= 640 ? 1.32 : 1; this.u.uSize!.value = SIZE * this.digits; }
     this.rig.resize(w, h, pad, same);
     this.wake();
   }
@@ -311,7 +311,7 @@ export class Stage {
     this.cubes = make(this.cubeGeo, cubeVert, cubeFrag, true, this.n * 2, this.cubes);
     // The same cubes, seen through. Drawn after the numbers, which leave their depth behind so that glass further away stays behind them.
     this.glass = make(this.cubeGeo, cubeVert, cubeFrag, true, this.n * 2, this.glass);
-    this.glass.material.transparent = true;
+    this.glass.material.transparent = this.glass.material.premultipliedAlpha = true;
     this.glass.material.depthWrite = false;
     this.glass.renderOrder = 2;
     this.bricks = new Float32Array(this.n * 2 * BRICK);
@@ -984,7 +984,7 @@ export class Stage {
   private brickCount = 0;
   private through: { k: number; far: number; solid: number }[] = [];
   /** How solid closed and flagged cubes are. A flag is settled, so it need not hide what is still open to question. */
-  private readonly clear = { cube: 1, flag: 0.32 };
+  private readonly clear = { cube: 1, flag: 0.4 };
   /** Cubes dissolve as the view moves up to them, so that zooming in leads into the block. 0 gone, 1 as solid as it gets. */
   private near(depth: number) { return smooth((depth / this.rig.closest - VEIL) * STEEP); }
   /** Hints and the keyboard cursor stay in sight wherever they are. */

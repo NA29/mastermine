@@ -122,7 +122,9 @@ test('the daily ranks one honest try', async ({ page }) => {
   await box.fill('  Mia  <3 '); await page.getByRole('button', { name: 'Save' }).click();
   await expect(mine).toContainText('Mia 3');
   await page.getByRole('radio', { name: 'Yesterday' }).click();
-  await expect(page.getByText('Nobody has cleared it yet.')).toBeVisible();
+  // That board belongs to another day, whoever is on it.
+  await expect(page.getByText('Nobody has cleared it yet.').or(page.locator('.ranks'))).toBeVisible();
+  await expect(mine).toHaveCount(0);
   await page.getByRole('radio', { name: 'Today' }).click();
   await page.getByRole('button', { name: 'Play again' }).click();
   await expect.poll(() => app(page, 'status')).toBe('playing');
@@ -136,19 +138,25 @@ test('the daily refuses made-up results', async ({ page, request }) => {
   const { day, steps, chorded } = await page.evaluate(async () => {
     const { session: s, app } = window.determine;
     await fetch('about:blank').catch(() => {});
+    // On a slow machine time passes between any two looks at the clock.
+    const real = Date.now; let late = 0;
+    Date.now = () => real() + ++late;
     s.daily(true);
     while (app.status.value !== 'playing') await new Promise((r) => setTimeout(r, 30));
-    const g = s.game;
+    const g = s.game, mines = g.topo.cells.filter((c: number) => g.mines[c]);
     for (const c of g.topo.cells) if (!g.over && !g.mines[c] && !g.state[c]) s.primary(c);
-    // The same board cleared with one click on a number along the way.
-    const steps = s.steps.map((x: number[]) => [...x]), start = steps[0][2], h = new g.constructor(g.spec), chorded: number[][] = [[0, 0, start]];
-    h.place(g.topo.cells.filter((c: number) => g.mines[c]), true); h.open(start);
-    const n = g.topo.cells.find((c: number) => h.state[c] === 1 && h.values[c] && h.hiddenAround(c).some((x: number) => !g.mines[x]))!;
-    for (const c of h.hiddenAround(n)) if (g.mines[c]) { h.mark(c); chorded.push([0, 1, c]); }
-    h.chord(n); chorded.push([0, 2, n]);
-    for (const c of g.topo.cells) if (!h.over && !g.mines[c] && !h.state[c]) { h.open(c); chorded.push([0, 0, c]); }
+    // The same board, with one click on a number along the way.
+    const steps = s.steps.map((x: number[]) => [...x]), start = steps[0][2], h = new g.constructor(g.spec), chorded: number[][] = [];
+    const did = (act: number, c: number) => { if (!h.over && (act ? h.markAll(c) : h.open(c)).length) chorded.push([0, act, c]); };
+    h.place(mines, true); did(0, start);
+    const n = g.topo.cells.find((c: number) => h.state[c] === 1 && h.values[c])!;
+    for (const c of h.hiddenAround(n)) if (!h.mines[c]) did(0, c);
+    did(3, n);
+    for (const c of g.topo.cells) if (!h.mines[c]) did(0, c);
+    Date.now = real;
     return { day: app.today.value, steps, chorded: h.status === 'won' ? chorded : [] };
   });
+  expect(steps[0]![0]).toBe(0);
   const version = 1, id = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
   const attempt = async (alter: (s: number[][]) => unknown, twice = false) => {
     const headers = { origin: API, 'x-player': id() };

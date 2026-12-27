@@ -15,7 +15,7 @@ server or no connection every single-player feature still works, and the online 
 never reach a server. The seed only means something to one version of the generator: `core/version.ts` and a unit test
 with known boards guard that. Times in links are the sender's word.
 
-**Daily leaderboard.** The first try counts, without hints or take-backs. The server notes when a try begins, replays
+**Daily leaderboard.** The first try counts, without hints, take-backs or moves made on a number. The server notes when a try begins, replays
 every move at the end, and ranks the longer of two times: the one in the moves and the one on its own clock (less 4
 seconds for slow connections). Pauses count. Moves that
 claim more time than has really passed are refused, as are ones faster than 70 ms each. This stops made-up times and
