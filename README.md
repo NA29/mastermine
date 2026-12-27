@@ -30,7 +30,8 @@ move between cubes, `Esc` steps back out of anything. Everything is listed under
 
 - **New game**: easy, medium, hard or custom, twelve shapes, two sets of rules.
   Classic flags mines. Defuse takes them out, and the numbers drop as they go.
-- **Normal or Competitive**: Competitive has no hints, no taking back and no help with numbers, and its own best times.
+- **Competitive or easy mode**: a new game is competitive, without hints, taking back or help with numbers. Easy mode
+  has all of that, and its own best times.
 - **Help with numbers**, off until you want it: light up what a number touches, open the rest around it on a click or
   with the last flag. Games with that help set no records.
 - **Daily**: one board a day, the same for everyone, with a leaderboard for first tries.

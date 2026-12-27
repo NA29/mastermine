@@ -46,7 +46,7 @@ test('rests when nothing moves', async ({ page }) => {
 });
 
 test('10x10x10 half played, every number kept, from outside and from within', async ({ page }) => {
-  await visit(page, { settings: { motion: 'full', competitive: true } });
+  await visit(page, { settings: { motion: 'full', easy: false } });
   await page.evaluate(() => { const { session } = window.determine; session.free('hard', 'block', 'classic'); session.primary(555); });
   await expect.poll(() => app(page, 'status')).toBe('playing');
   await page.evaluate(() => { const { session: s, stage } = window.determine, g = s.game; for (const c of g.topo.cells) if (!g.over && g.progress < 0.5 && !g.state[c]) stage.play(g.mines[c] ? g.mark(c) : g.open(c), c); });

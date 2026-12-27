@@ -22,8 +22,8 @@ export interface Settings {
   sensitivity: number;
   noGuess: boolean;
   plainNumbers: boolean;
-  /** The next new game is played by the strict rules. */
-  competitive: boolean;
+  /** The next new game comes with help. Otherwise it is competitive. */
+  easy: boolean;
   /** Pointing at a number lights up what it touches. */
   highlight: boolean;
   /** A number with all its flags opens the rest around it: never, when clicked, or as soon as the last flag is placed. */
@@ -37,7 +37,7 @@ export interface Settings {
 }
 export const DEFAULTS: Settings = {
   theme: 'auto', cubes: 'keys', lang: 'auto', nick: '', pace: true, share: true, volume: 0.8, scroll: 'auto', invert: false, sensitivity: 1,
-  noGuess: true, plainNumbers: false, competitive: false, highlight: false, around: 'off', tidy: true, zoomNumbers: false, haptics: true, motion: 'auto',
+  noGuess: true, plainNumbers: false, easy: false, highlight: false, around: 'off', tidy: true, zoomNumbers: false, haptics: true, motion: 'auto',
 };
 
 export interface Entry {

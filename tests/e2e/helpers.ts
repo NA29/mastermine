@@ -3,7 +3,9 @@ import { expect, type Page } from '@playwright/test';
 /* The page exposes its state at ?test so tests know where cubes are. Every action still goes through real input. */
 declare global { interface Window { determine: any } }
 
-export async function visit(page: Page, seed: Record<string, unknown> = {}) {
+/** Most tests are about the game with everything in it, so they get easy mode unless they ask for the default. */
+export async function visit(page: Page, asked: Record<string, unknown> = {}) {
+  const seed = { ...asked, settings: { easy: true, ...(asked.settings as object) } };
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -19,7 +21,7 @@ export const settle = async (page: Page) => { await page.waitForFunction(() => w
 export async function dive(page: Page, level: 'Easy' | 'Medium' | 'Hard' = 'Easy', mode: 'Classic' | 'Defuse' = 'Classic', shape = 'Block') {
   await page.getByRole('button', { name: /New game/ }).click();
   await page.getByRole('radio', { name: mode, exact: true }).click();
-  await page.getByRole('radio', { name: new RegExp('^' + level) }).click();
+  await page.getByRole('radio', { name: new RegExp(`^${level}(?! mode)`) }).click();
   await page.getByRole('radio', { name: shape, exact: true }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

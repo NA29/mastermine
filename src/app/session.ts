@@ -298,7 +298,7 @@ class Session {
       : levelSpec(level, shape, mode, seed, noGuess);
     write('last', { level, shape, mode, dims: s.dims, mines: s.mines } satisfies Record<keyof LastGame, unknown>);
     const key = level === 'custom' ? `custom ${shape} ${s.dims.join('x')} ${s.mines} ${mode}` : `${level} ${shape} ${mode}`;
-    this.begin(s, { kind: 'free', key: settings.value.competitive ? `${key} strict` : key });
+    this.begin(s, { kind: 'free', key: settings.value.easy ? key : `${key} strict` });
   }
 
   mission(id: number) {

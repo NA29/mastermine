@@ -14,7 +14,7 @@ export function keyName(key: string) {
   const [level, shape, ...rest] = key.split(' ') as [LevelId | 'custom', ShapeId, ...string[]];
   const strict = rest.at(-1) === 'strict' && !!rest.pop();
   const name = blockName(level === 'custom' ? (rest[0] ?? '').replaceAll('x', '×') : t(level), shape, rest.at(-1) ?? 'classic');
-  return strict ? t('strictName', { name }) : name;
+  return strict ? name : t('easyName', { name });
 }
 export const missionName = (id: number) => t(`m${id}` as Key);
 

@@ -41,7 +41,7 @@ test('keyboard alone: menus, focus, and a board that speaks', async ({ page }) =
   await page.keyboard.press('Escape');
   await expect(open).toBeFocused();
   await page.keyboard.press('Enter');
-  await page.getByRole('radio', { name: /^Easy/ }).focus();
+  await page.getByRole('radio', { name: /^Easy (?!mode)/ }).focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: /^Medium/ })).toBeFocused();
   await expect(page.getByRole('radio', { name: /^Medium/ })).toHaveAttribute('aria-checked', 'true');

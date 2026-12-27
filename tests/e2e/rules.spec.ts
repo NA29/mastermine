@@ -101,13 +101,14 @@ test('finished numbers go away unless told to stay', async ({ page }) => {
 });
 
 test('competitive: no help whatever the settings say, and its own best times', async ({ page }) => {
-  await visit(page, { settings: { ...quick, highlight: true, around: 'flag' }, taught: { yes: true } });
+  // Nothing chosen: this is how a new game comes.
+  await visit(page, { settings: { ...quick, easy: undefined, highlight: true, around: 'flag' }, taught: { yes: true } });
   await page.getByRole('button', { name: /New game/ }).click();
-  await page.getByRole('radio', { name: 'Competitive', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Competitive', exact: true })).toBeChecked();
   await expect(page.getByText(/No hints, nothing taken back/)).toBeVisible();
-  await page.getByRole('radio', { name: /^Easy/ }).click();
+  await page.getByRole('radio', { name: /^Easy (?!mode)/ }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
-  await expect(page.locator('.where')).toHaveText('Easy block, competitive');
+  await expect(page.locator('.where')).toHaveText('Easy block');
   await settle(page);
   await page.mouse.click(640, 400);
   await expect.poll(() => app(page, 'status')).toBe('playing');
@@ -137,7 +138,7 @@ test('competitive: no help whatever the settings say, and its own best times', a
   await expect(page.getByRole('button', { name: /New game/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Continue/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Stats' }).click();
-  await expect(page.getByRole('rowheader', { name: 'Easy block, competitive' })).toBeVisible();
+  await expect(page.getByRole('rowheader', { name: 'Easy block', exact: true })).toBeVisible();
 });
 
 test('dailies and challenges leave the help off', async ({ page }) => {
@@ -160,7 +161,7 @@ test('a crack leads to the cube behind it, which shows its outline', async ({ pa
   await page.getByRole('radio', { name: /^Medium/ }).click();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await settle(page);
-  const outline = () => page.evaluate(() => window.determine.stage.outline.visible);
+  const outline = () => page.evaluate(() => window.determine.stage.reticle.on);
   await page.mouse.move(640, 400);
   await page.waitForTimeout(80);
   expect(await outline()).toBe(false);
@@ -175,9 +176,12 @@ test('a crack leads to the cube behind it, which shows its outline', async ({ pa
   expect(crack).not.toBeNull();
   await page.mouse.move(crack!.x, crack!.y);
   await expect.poll(outline).toBe(true);
+  const marks = () => page.evaluate(() => { const { reticle } = window.determine.stage; return { on: reticle.on, red: reticle.red, flag: reticle.ghost.visible }; });
+  expect(await marks()).toEqual({ on: true, red: 0, flag: false });
   expect(await page.evaluate(() => window.determine.stage.hovered)).toBe(crack!.c);
   await page.mouse.click(crack!.x, crack!.y, { button: 'right' });
   expect(await game(page, (g) => g.topo.cells.filter((c: number) => g.state[c] === 2))).toEqual([crack!.c]);
+  await expect.poll(marks).toEqual({ on: true, red: 1, flag: true });
 });
 
 test('numbers in front cover those behind, and none go missing', async ({ page }) => {
@@ -223,67 +227,70 @@ test('moving in leads through the cubes in front', async ({ page }) => {
   expect(now).toBeGreaterThan(least);
 });
 
-test('flags are small, and specks once nothing undecided is near them', async ({ page }) => {
-  await visit(page, { settings: { ...quick, competitive: true } });
+test('flags keep their size, and fade once nothing undecided is near them', async ({ page }) => {
+  await visit(page, { settings: { ...quick, easy: false } });
   await deal(page, 'hard', 555);
   await work(page, 0.8);
   await settle(page);
-  const { flags, wrong } = await page.evaluate(() => {
+  const { done, all, wrong } = await page.evaluate(() => {
     const { stage, session } = window.determine, g = session.game, near = g.topo.neighbors;
     const flags = g.topo.cells.filter((c: number) => g.state[c] === 2), closed = (c: number) => g.state[c] === 0;
     // Done: no closed cube touches it, and none touches any number beside it.
     const done = (c: number) => !near[c].some((n: number) => closed(n) || (g.state[n] === 1 && g.values[n] && near[n].some(closed)));
-    return { flags: { done: flags.filter(done).length, all: flags.length }, wrong: flags.filter((c: number) => (stage.sc[stage.slot[c]] < 0.3) !== done(c) || stage.sc[stage.slot[c]] > 0.6) };
+    return { done: flags.filter(done).length, all: flags.length, wrong: flags.filter((c: number) => stage.sc[stage.slot[c]] !== 1 || (stage.faint[stage.slot[c]] > 0.9) !== done(c)) };
   });
-  expect(flags.done).toBeGreaterThan(0);
-  expect(flags.all).toBeGreaterThan(flags.done);
+  expect(done).toBeGreaterThan(0);
+  expect(all).toBeGreaterThan(done);
   expect(wrong).toEqual([]);
-  // Both kinds can still be taken away with a click on what is there to see.
-  for (const small of [true, false]) {
-    const at = await page.evaluate((small) => {
-      const { stage, session } = window.determine, g = session.game;
-      for (const c of g.topo.cells) {
-        if (g.state[c] !== 2 || (stage.sc[stage.slot[c]] < 0.3) !== small) continue;
-        const p = stage.project(c);
-        if (stage.pick((p.x / innerWidth) * 2 - 1, 1 - (p.y / innerHeight) * 2) === c && document.elementFromPoint(p.x, p.y)?.id === 'stage') return { x: p.x, y: p.y };
-      }
-      return null;
-    }, small);
-    expect(at).not.toBeNull();
+  // A faint flag lets clicks through to a closed cube, and can be taken away where there is none behind it.
+  const seen = await page.evaluate(() => {
+    const { stage, session } = window.determine, g = session.game, out = { through: 0, blocked: 0, at: null as null | { x: number; y: number } };
+    for (const c of g.topo.cells) {
+      if (g.state[c] !== 2 || !stage.done[stage.slot[c]]) continue;
+      const p = stage.project(c), hit = stage.pick((p.x / innerWidth) * 2 - 1, 1 - (p.y / innerHeight) * 2);
+      if (hit === c) { if (document.elementFromPoint(p.x, p.y)?.id === 'stage') out.at = { x: p.x, y: p.y }; }
+      else if (stage.done[stage.slot[hit]]) out.blocked++;
+      else out.through++;
+    }
+    return out;
+  });
+  expect(seen.through + seen.blocked + (seen.at ? 1 : 0)).toBeGreaterThan(0);
+  if (seen.at) {
     const before = await app(page, 'minesLeft');
-    await page.mouse.click(at!.x, at!.y, { button: 'right' });
+    await page.mouse.click(seen.at.x, seen.at.y, { button: 'right' });
     expect(await app(page, 'minesLeft')).toBe(before + 1);
-    await settle(page);
   }
 });
 
 test('a second click where a flag was just placed still means that flag', async ({ page }) => {
   await visit(page, { settings: quick });
+  // Everything is open or flagged except one mine: flagging a mine far from it is done with at once.
   await deal(page, 'medium', 171);
-  // A spot on a closed cube well away from its middle, with another cube behind it.
   const at = await page.evaluate(() => {
-    const { stage, session } = window.determine, g = session.game, pick = (x: number, y: number) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
-    for (const c of g.topo.cells) {
-      if (g.state[c]) continue;
-      const p = stage.project(c);
-      for (const [dx, dy] of [[22, 0], [-22, 0], [0, 22], [0, -22], [26, 0], [-26, 0]]) {
-        const x = Math.round(p.x + dx!), y = Math.round(p.y + dy!);
-        if (pick(x, y) !== c || pick(x + 2, y) !== c || document.elementFromPoint(x, y)?.id !== 'stage') continue;
-        g.state[c] = 2; const behind = pick(x, y); g.state[c] = 0;
-        if (behind >= 0 && behind !== c) return { x, y, c };
-      }
+    const { stage, session } = window.determine, g = session.game, near = g.topo.neighbors, pick = (x: number, y: number) => stage.pick((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2);
+    for (const c of g.topo.cells) if (!g.over && g.progress < 0.9 && !g.mines[c] && !g.state[c]) session.primary(c);
+    const mines = g.topo.cells.filter((c: number) => g.mines[c]);
+    for (const c of mines) {
+      const p = stage.project(c), x = Math.round(p.x), y = Math.round(p.y);
+      if (g.state[c] || pick(x, y) !== c || document.elementFromPoint(x, y)?.id !== 'stage') continue;
+      // Flag what is around, two steps wide, so that this one is the last thing in question here.
+      const zone = new Set<number>(near[c].flatMap((n: number) => [n, ...near[n]]));
+      for (const n of zone) if (n !== c && !g.state[n]) (g.mines[n] ? session.secondary(n) : session.primary(n));
+      if (g.over) return null;
+      return { x, y, c };
     }
     return null;
   });
   expect(at).not.toBeNull();
-  const state = () => page.evaluate((c) => { const g = window.determine.session.game; return [g.state[c], g.progress]; }, at!.c);
+  await page.waitForTimeout(450);
+  const state = () => page.evaluate((c) => { const { session, stage } = window.determine; return [session.game.state[c], session.game.progress, stage.done[stage.slot[c]]]; }, at!.c);
   const [, open] = await state();
   await page.mouse.click(at!.x, at!.y, { button: 'right' });
   await settle(page);
-  expect(await state()).toEqual([2, open]);
+  expect(await state()).toEqual([2, open, 1]);
   // Opening is refused, and so nothing behind it opens either.
   await page.mouse.click(at!.x, at!.y);
-  expect(await state()).toEqual([2, open]);
-  await page.mouse.click(at!.x + 2, at!.y, { button: 'right' });
-  expect(await state()).toEqual([0, open]);
+  expect((await state()).slice(0, 2)).toEqual([2, open]);
+  await page.mouse.click(at!.x + 1, at!.y, { button: 'right' });
+  expect((await state()).slice(0, 2)).toEqual([0, open]);
 });

@@ -72,8 +72,8 @@ export function NewGame() {
   const { noGuess } = a.settings.value;
   const cap = useMemo(() => fairCap(topo, noGuess), [topo, noGuess]);
   const mines = spec?.mines ?? Math.min(wanted, cap);
-  const { competitive } = a.settings.value;
-  const best = level === 'custom' ? null : a.log.value.entries[`${level} ${shape} ${mode}${competitive ? ' strict' : ''}`]?.best;
+  const { easy } = a.settings.value;
+  const best = level === 'custom' ? null : a.log.value.entries[`${level} ${shape} ${mode}${easy ? '' : ' strict'}`]?.best;
   // Where every cube touches every other, there is nothing to work out.
   const tiny = cells < 12;
   const start = () => !tiny && session.free(level, shape, mode, { dims, mines });
@@ -81,8 +81,8 @@ export function NewGame() {
     <form class="newgame" onSubmit={(e) => { e.preventDefault(); start(); }}>
       <Choice label={t('rules')} value={mode} options={[['classic', t('classic')], ['sweep', t('defuseMode')]]} onPick={setMode} />
       <p class="say">{t(mode === 'classic' ? 'rulesClassic' : 'rulesDefuse')}</p>
-      <Choice label={t('style')} value={competitive ? 'strict' : 'normal'} options={[['normal', t('normal')], ['strict', t('competitive')]]} onPick={(v) => a.set('competitive', v === 'strict')} />
-      <p class="say">{t(competitive ? 'competitiveAbout' : 'normalAbout')}</p>
+      <Choice label={t('style')} value={easy ? 'easy' : 'strict'} options={[['strict', t('competitive')], ['easy', t('easyMode')]]} onPick={(v) => a.set('easy', v === 'easy')} />
+      <p class="say">{t(easy ? 'easyModeAbout' : 'competitiveAbout')}</p>
       <Choice label={t('size')} value={level} options={[['easy', t('easy'), '5×5×5'], ['medium', t('medium'), '7×7×7'], ['hard', t('hard'), '10×10×10'], ['custom', t('custom'), t('customSize')]]} onPick={setLevel} />
       {level === 'custom' && (
         <div class="custom">

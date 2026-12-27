@@ -215,7 +215,7 @@ export const cubeFrag = /* glsl */ `
       col += uGlow * exp(-d * d * 5.0) * uPulseFade[i] * 0.55;
     }
     col = mix(col, uFogColor, fogAt(vDist));
-    pc_fragColor = vec4(col, mix(vSolid, 1.0, ink * (0.35 * smoothstep(0.0, 0.03, vSolid) + 0.65 * smoothstep(0.05, 0.3, vSolid))));
+    pc_fragColor = vec4(col, mix(vSolid, 1.0, ink * (0.22 * smoothstep(0.0, 0.03, vSolid) + 0.78 * smoothstep(0.05, 0.3, vSolid))));
     #include <colorspace_fragment>
   }
 `;

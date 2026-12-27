@@ -279,12 +279,13 @@ test('in the lesson only the highlighted number counts', async ({ page }) => {
 
 test('opening a cube the hint calls a mine flags it instead', async ({ page }) => {
   await visit(page); await dive(page); await openFirst(page);
-  const cell = await page.evaluate(() => {
+  const cell = await page.evaluate(async () => {
     const { session, app } = window.determine, g = session.game;
     for (let k = 0; k < 60 && !g.over; k++) {
       session.askHint();
       const h = app.hint.value;
-      if (h.kind === 'mine') { session.primary(h.cells[0]); return h.cells[0]; }
+      // The last hint may have had this cube out of the way, and one that just popped back takes no clicks.
+      if (h.kind === 'mine') { await new Promise((r) => setTimeout(r, 400)); session.primary(h.cells[0]); return h.cells[0]; }
       session.primary(h.cells[0]);
     }
     return -1;

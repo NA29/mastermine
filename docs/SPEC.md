@@ -14,7 +14,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 | Needs right-drag, middle-click, mouse wheel | Trackpad first: two-finger swipe orbits, pinch zooms, keys act on the hovered cube |
 | Camera recentres while you aim | Camera only moves when the player asks |
 | Cannot tell which cubes a number refers to | A setting lights up a number's neighbours. Off by default, and such games set no records |
-| Cannot see inside the block | Zooming in leads into it: cubes dissolve as the view reaches them. Flags are half the size of a cube. Spread pulls the cubes apart |
+| Cannot see inside the block | Zooming in leads into it: cubes dissolve as the view reaches them. Flags can be seen through. Spread pulls the cubes apart |
 | Finished numbers clutter the space | Numbers with nothing left to say go away. A setting keeps them |
 | Boards often end in a coin flip | Boards are proven solvable by logic from the first click |
 | Flat look, no feedback | Voxel-lit cubes, spring and rigid-body motion, synthesised sound |
@@ -29,7 +29,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R1.4 Defuse (`sweep` in code): take mines out instead. A defused mine lowers its neighbours' numbers, a number that reaches 0
   opens its neighbours. Defusing a safe cube loses.
 - R1.5 Opening around finished numbers is a setting: off (default), on a click on the number, or by itself with the last flag, which can spread. Flagging everything around a number comes with it.
-- R1.9 Competitive games allow no hints, no taking back and no help with numbers, and every number stays. They keep their own best times. Dailies, races and challenges have the same rules for numbers.
+- R1.9 New games are competitive unless easy mode is chosen. Competitive games allow no hints, no taking back and no help with numbers, and every number stays. They keep their own best times. Dailies, races and challenges have the same rules for numbers.
 - R1.10 A game that had help from hints, taking back, lit-up neighbours or R1.5 sets no records. The server refuses such moves in a daily.
 - R1.6 "No guessing" is on by default. The solver proves the board from the first click.
 - R1.7 Same seed + same first cube = same board, on every machine.
@@ -42,7 +42,7 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R2.3 Touch: drag orbit, pinch zoom, tap acts with the chosen tool, hold does the other action.
 - R2.4 Keyboard: every action reachable, including moving a cursor through the lattice.
 - R2.5 A drag never opens a cube. A slow click always does. A tap that stops a spin does nothing else.
-- R2.6 A double-click counts once. A click counts for nothing while the view moves by itself, or on a cube that popped back a moment ago. Where a click lands always matches what is on screen, to the frame. A crack between cubes leads to the cube behind, whose outline then shows. Fingers are too wide for that and get the nearest cube.
+- R2.6 A double-click counts once. A click counts for nothing while the view moves by itself, or on a cube that popped back a moment ago. Where a click lands always matches what is on screen, to the frame. A crack between cubes leads to the cube behind, which is then marked. Fingers are too wide for that and get the nearest cube.
 - R2.7 A new board started over an unfinished one can be undone.
 - R2.8 The page never scrolls, zooms, selects text or opens a context menu during play.
 
@@ -53,7 +53,8 @@ The reference is egraether's Mine3D. This is a new game, not a port: no code or 
 - R3.3 Spread pulls the cubes about 2x apart, so every cube can be reached without hiding any.
 - R3.4 Hints name the numbers that justify the move, in words, and put them on a plate. Red only ever means a flag; a hinted mine is a cube in the hint colour with a mine on it.
 - R3.5 No number is ever left out or faded because another stands in front of it. Near ones are drawn over far ones.
-- R3.10 A flag is a solid cube of half the size, so that many of them hide little. (Red glass was tried: a few layers of it are unreadable.) Once no closed cube touches it, or any number beside it, it shrinks to a speck. A flag just placed keeps the room of its whole cube until the pointer leaves it. That it shrinks says nothing about whether it is right.
+- R3.10 Every cube keeps its size, flagged or not: size is what tells how far away something is. (Half-size flags were tried and read as distant ones.) Flags can be seen through, but only the nearest one is drawn, because a few layers of red are unreadable. Once no closed cube touches a flag, or any number beside it, it fades to a faint one and clicks go through it to whatever is behind. That it fades says nothing about whether it is right. A flag just placed is not clicked through until the pointer has left it.
+- R3.11 A cube pointed at behind others gets brackets at its corners, drawn over what covers it. They turn red with a flag, which then shows through.
 - R3.9 Closed cubes are solid, until the view comes within reach. Then they dissolve, with their shade, and clicks pass through them. The middle of the block is solid at the closest zoom.
 - R3.8 Digits are pixel shapes with thin strokes, no taller than a third of a cube from afar and a fifth close up (more on phones), with a hairline and no glow: enough to part them from the room, not enough to notice on a cube.
 - R3.7 A number never changes size, whatever is hovered, hinted or in front of it.
