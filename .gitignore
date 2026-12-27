@@ -11,3 +11,4 @@ playwright-report
 # Local server: its data and its secrets
 .wrangler
 .dev.vars
+demo
