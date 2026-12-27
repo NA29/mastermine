@@ -1,6 +1,6 @@
 /** Every text in the game. `{n}` is a value. `{n|cube|# cubes}` picks by number, and # is the number. */
 export const WORDS = {
-  tagline: '3D minesweeper. No guessing.',
+  tagline: '3D Minesweeper',
 
   continue: 'Continue', learn: 'Learn to play', twoMinutes: 'Two minutes', newGame: 'New game', daily: 'Daily', missions: 'Missions',
   race: 'Race', raceSub: 'With friends', stats: 'Stats', settings: 'Settings', help: 'How to play', soundOn: 'Sound on', soundOff: 'Sound off',
