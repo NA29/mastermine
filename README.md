@@ -1,5 +1,9 @@
 # Mastermine
 
+**Play it at [mastermine.fun](https://mastermine.fun)**
+
+![A half-opened block of cubes with numbers and red flags](public/share.jpg)
+
 3D minesweeper that never makes you guess. Some cubes in the block hide mines. Open all the others. The numbers
 left behind count the mines among the up to 26 cubes that touch them.
 
