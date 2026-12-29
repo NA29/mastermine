@@ -8,6 +8,12 @@ export const percent = (n: number, of: number) => {
   return p > 0 && p < 1 ? 'under 1%' : `${p > 99 && p < 100 ? 99 : Math.round(p)}%`;
 };
 
+/** How long, in the one unit that says it best: "45 s", "4.5 min", "32 h". */
+export const long = (seconds: number) => {
+  const [n, unit] = seconds < 59.5 ? [Math.round(seconds), 's'] : seconds < 3570 ? [seconds / 60, 'min'] : [seconds / 3600, 'h'];
+  return `${n.toLocaleString('en', { maximumFractionDigits: n < 9.95 ? 1 : 0 })}\u00a0${unit}`;
+};
+
 /* A date stays on one line. */
 const write = (o: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat('en-GB', { ...o, timeZone: 'UTC' }); return (day: string) => f.format(new Date(day)).replace(',', '').replaceAll(' ', '\u00a0'); };
 /** "4 Jan" */

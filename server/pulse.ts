@@ -1,4 +1,4 @@
-import { BREAKS, COUNTED, COUNT_LEVELS } from '../src/online/wire';
+import { BREAKS, COUNTED, COUNT_LEVELS, TIME_MOST } from '../src/online/wire';
 import { isSite } from '../src/online/source';
 import { Refuse, body, json, type Env } from './http';
 import { tally } from './tally';
@@ -13,6 +13,11 @@ export async function pulse(req: Request, env: Env): Promise<Response> {
   for (const g of b.games as Record<string, unknown>[]) {
     if (!g || !has(COUNTED, g.what) || !has(COUNT_LEVELS, g.level) || !Number.isInteger(g.tenth) || (g.tenth as number) < 0 || (g.tenth as number) > 9) throw new Refuse(400, 'shape');
     bump(g.what, g.level, g.what === 'start' || g.what === 'won' ? '-' : String(g.tenth));
+  }
+  if (b.time !== undefined) {
+    const all = b.time && typeof b.time === 'object' ? Object.entries(b.time) : [];
+    if (!all.length || !all.every(([l, n]) => has(COUNT_LEVELS, l) && Number.isInteger(n) && n > 0) || all.reduce((s, [, n]) => s + n, 0) > TIME_MOST) throw new Refuse(400, 'shape');
+    for (const [l, n] of all) add.set(`time ${l} -`, n);
   }
   if (b.visit !== undefined) {
     const v = b.visit as Record<string, unknown> | null;

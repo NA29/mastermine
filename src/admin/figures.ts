@@ -6,6 +6,9 @@ import type { Level, Stats } from './wire';
 /** On 27 December 2026 "first" began to be counted only after most visits, so that day says nothing about it. */
 export const FIRST_SINCE = '2026-12-28';
 
+/** Time played began to be counted during this day. The first whole one is the next. */
+export const TIME_FROM = '2026-12-29';
+
 /** n out of `of`. Null when there is nothing to divide by yet, which is not the same as zero. */
 export interface Share { n: number; of: number }
 export interface Bar { label: string; n: number }
@@ -20,6 +23,11 @@ export interface Figures {
   started: number;
   /** The same for the period before, or null when counting began less than two periods ago. */
   before: { visits: number; started: number } | null;
+  /** Seconds played, and in the period before. That one is null when it was not all counted. */
+  time: number;
+  timeBefore: number | null;
+  /** Seconds per visit, and out of how many, on whole days since time is counted. A visit is one browser on one day. */
+  each: { seconds: number; visits: number } | null;
   /** Visits from browsers seen on an earlier day, of all visits after the very first day. Visits, not people. */
   returned: Share | null;
   /** New visitors who began a game on the day they came, from FIRST_SINCE on. */
@@ -85,11 +93,14 @@ export function figures(s: Stats): Figures {
   const rest = Math.max(sum('from'), visits) - from.reduce((n, b) => n + b.n, 0);
   if (rest > 0) from.push({ label: 'Other', n: rest });
 
-  const second = first && later(first, 1);
+  const second = first && later(first, 1), whole = later(TIME_FROM, 1), timed = sum('visit', { since: whole });
   return {
     today: totals(now.filter((r) => r.day === today)),
     visits, started,
     before: first && earlier >= first ? totals(then) : null,
+    time: sum('time'),
+    timeBefore: first && earlier >= first && earlier >= whole ? sum('time', { rows: then }) : null,
+    each: timed ? { seconds: sum('time', { since: whole }) / timed, visits: timed } : null,
     returned: second ? share(sum('visit', { detail: 'back', since: second }), sum('visit', { since: second })) : null,
     played: share(sum('first', { since: FIRST_SINCE }), sum('visit', { detail: 'new', since: FIRST_SINCE })),
     won: share(won, won + sum('lost')),

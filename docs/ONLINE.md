@@ -33,7 +33,8 @@ come back. A room closes after 20 idle minutes.
 address, no cookie. For where a visit came from, the browser sends the name of the website, never
 the page (`src/online/source.ts`). Off with one switch, and off by itself when the browser asks not to be tracked. Browsers
 driven by a program are not counted, nor is one where the owner has switched counting off at `/admin`. A day in the counts
-starts at midnight UTC.
+starts at midnight UTC. Time played is counted second by second while a game is on screen, not paused, and touched in the last
+minute, so lost and unfinished games are in it and a forgotten tab is not.
 
 ## The owner's page
 

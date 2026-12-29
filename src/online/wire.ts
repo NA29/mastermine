@@ -53,8 +53,11 @@ export const COUNTED = ['start', 'won', 'lost', 'left', 'back'] as const;
 export const COUNT_LEVELS = ['easy', 'medium', 'hard', 'custom', 'mission', 'daily', 'challenge', 'race', 'tutorial'] as const;
 /** The game did not run: no 3D graphics on this device, or a fault in the game. */
 export const BREAKS = ['graphics', 'crash'] as const;
+export const TIME_MOST = 300;
 export interface Pulse {
   games: { what: (typeof COUNTED)[number]; level: (typeof COUNT_LEVELS)[number]; tenth: number }[];
+  /** Whole seconds played since the last message, by kind of game. Together no more than TIME_MOST. */
+  time?: Partial<Record<(typeof COUNT_LEVELS)[number], number>>;
   visit?: { back: boolean; touch: boolean; from: string };
   /** What somebody new began with, on the day they first came. */
   first?: (typeof COUNT_LEVELS)[number];

@@ -22,7 +22,7 @@ export class Tally extends DurableObject<Env> {
   /** The totals from this day on, those of a period before it that are compared, and the first day there ever was one. */
   since(day: string, earlier: string): { first: string | null; rows: Count[] } {
     const { first } = this.sql.exec<{ first: string | null }>('SELECT min(day) first FROM tally').one();
-    return { first, rows: this.sql.exec<Count & Record<string, SqlStorageValue>>(`SELECT day, what, level, detail, n FROM tally WHERE (day >= ?1 AND what <> 'from') OR (day >= ?2 AND day < ?1 AND what IN ('visit', 'start'))
+    return { first, rows: this.sql.exec<Count & Record<string, SqlStorageValue>>(`SELECT day, what, level, detail, n FROM tally WHERE (day >= ?1 AND what <> 'from') OR (day >= ?2 AND day < ?1 AND what IN ('visit', 'start', 'time'))
       UNION ALL SELECT * FROM (SELECT max(day), what, level, detail, sum(n) n FROM tally WHERE day >= ?1 AND what = 'from' GROUP BY what, level, detail ORDER BY n DESC LIMIT ${TOLD})`, day, earlier).toArray() };
   }
 }

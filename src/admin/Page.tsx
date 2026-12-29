@@ -5,9 +5,9 @@ import { Face, Led, Wordmark, type Mood } from '../ui/icons';
 import { radioKeys } from '../ui/keys';
 import { Board } from './Board';
 import { Bars, EndsTable, Stops, Visits } from './charts';
-import { FIRST_SINCE, NAMES, later, type Bar, type Figures, type Share } from './figures';
+import { FIRST_SINCE, NAMES, TIME_FROM, later, type Bar, type Figures, type Share } from './figures';
 import { PERIODS, choose, numbers, open, refresh, shut, state } from './desk';
-import { clock, date, many, moment, num, percent } from './say';
+import { clock, date, long, many, moment, num, percent } from './say';
 import { UNCOUNTED, type Level, type Stats } from './wire';
 
 /** Below this many, a percentage says more than anybody knows. */
@@ -65,6 +65,8 @@ function Numbers({ f, s }: { f: Figures; s: Stats }) {
   const all: [name: string, ...Say][] = [
     ['Visits', num(f.visits), f.before ? `${num(f.before.visits)} ${then}` : since],
     ['Games started', num(f.started), f.before ? `${num(f.before.started)} ${then}` : first ? `In ${many(f.visits, 'visit')}` : since],
+    ['Time played', long(f.time), f.timeBefore !== null ? `${long(f.timeBefore)} ${then}` : later(today, 1 - days) <= TIME_FROM ? `Counted from ${date(TIME_FROM)}` : 'Nothing earlier to compare with yet'],
+    ['Time per visit', ...(f.each ? [long(f.each.seconds), `In ${many(f.each.visits, 'visit')}`] : [EARLY, today <= TIME_FROM ? 'Needs a whole day' : 'No visits yet']) satisfies Say],
     ['New visitors who play', ...(f.played ? part(f.played, '', 'New visitors') : [EARLY, today < FIRST_SINCE ? `Counted from ${date(FIRST_SINCE)}` : 'Nobody new yet'] satisfies Say)],
     // Of visits, not of people: nobody is followed, so how many come back cannot be known.
     ['Returning visits', ...(f.returned ? part(f.returned, ' visits', 'Visits') : [EARLY, !first || first >= today ? 'Needs a second day' : 'No visits yet'] satisfies Say)],

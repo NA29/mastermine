@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NAMES, figures, later } from '../../src/admin/figures';
 import { scale, weeks } from '../../src/admin/charts';
-import { percent } from '../../src/admin/say';
+import { long, percent } from '../../src/admin/say';
 import type { Count, Stats } from '../../src/admin/wire';
 import { COUNT_LEVELS } from '../../src/online/wire';
 
@@ -128,6 +128,28 @@ describe('periods', () => {
     expect(days(stats('2027-01-05', '2026-12-30', 28))).toHaveLength(7);
     const year = days(stats('2028-03-01', '2026-12-27', 365));
     expect([year.length, new Set(year).size, year[0], year.at(-2)]).toEqual([365, 365, '2027-03-03', '2028-02-29']);
+  });
+});
+
+describe('time played', () => {
+  const text = `
+    2026-12-29 visit - new 50
+    2026-12-29 time easy - 600
+    2026-12-30 visit - new 4
+    2026-12-30 time easy - 900
+    2026-12-30 time daily - 300
+    2026-12-31 visit - back 2
+    2026-12-31 time race - 600`;
+  it('adds up, and is shared out over whole days only', () => {
+    expect(figures(stats('2026-12-31', '2026-12-27', 7, text))).toMatchObject({ time: 2400, timeBefore: null, each: { seconds: 300, visits: 6 } });
+    expect(figures(stats('2026-12-29', '2026-12-27', 1, text))).toMatchObject({ time: 600, timeBefore: null, each: null });
+  });
+  it('is compared only with days on which all of it was counted', () => {
+    expect(figures(stats('2026-12-30', '2026-12-27', 1, text)).timeBefore).toBeNull();
+    expect(figures(stats('2026-12-31', '2026-12-27', 1, text)).timeBefore).toBe(1200);
+  });
+  it('is written in one unit', () => {
+    expect([0, 45, 59.7, 270, 720, 3599, 5400, 115_200].map(long).map((s) => s.replace('\u00a0', ' '))).toEqual(['0 s', '45 s', '1 min', '4.5 min', '12 min', '1 h', '1.5 h', '32 h']);
   });
 });
 

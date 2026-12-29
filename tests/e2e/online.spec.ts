@@ -332,6 +332,48 @@ test('counts say what was played, never by whom, and stop when told to', async (
   expect((await Promise.all(kinds.map(total))).map((n, k) => n - before[k]!)).toEqual([4, 2, 2, 2, 0]);
 });
 
+test('time is counted while somebody plays, and only then', async ({ page, request }) => {
+  await pose(page);
+  await page.clock.install();
+  const sent: any[] = [];
+  await page.route('**/api/pulse', async (r) => { sent.push(r.request().postDataJSON()); await r.fulfill({ json: {} }); });
+  const leave = () => page.evaluate(() => { dispatchEvent(new Event('pagehide')); }), wait = (s: number) => page.clock.runFor(s * 1000);
+  const total = () => sent.reduce((n, s) => n + (s.time?.medium ?? 0), 0), wiggle = async () => { await page.mouse.move(5, 5); await page.mouse.move(9, 9); };
+  await visit(page, { settings: quick });
+  await wait(30);
+  await start(page, 'medium');
+  await wiggle();
+  await leave();
+  await page.waitForTimeout(200);
+  const before = total();
+  // An unfinished game counts.
+  await wait(20);
+  await leave();
+  await expect.poll(total).toBeGreaterThanOrEqual(before + 19);
+  expect(total()).toBeLessThanOrEqual(before + 23);
+  // A pause does not, and neither does a game nobody has touched for a minute.
+  await page.evaluate(() => { window.mastermine.app.panel.value = 'pause'; });
+  const paused = total();
+  await wait(30);
+  await leave();
+  await page.waitForTimeout(200);
+  expect(total()).toBeLessThanOrEqual(paused + 1);
+  await page.evaluate(() => { window.mastermine.app.panel.value = null; });
+  await wiggle();
+  const back = total();
+  await wait(200);
+  await leave();
+  await expect.poll(total).toBeGreaterThanOrEqual(back + 58);
+  await page.waitForTimeout(200);
+  expect(total()).toBeLessThanOrEqual(back + 64);
+  expect(sent.flatMap((s) => Object.keys(s.time ?? {})).every((l) => l === 'medium')).toBe(true);
+
+  const post = async (time: unknown) => (await request.post('/api/pulse', { headers: { origin: API }, data: { games: [], time } })).status();
+  expect([await post({ medium: 200, daily: 100 }), await post({ medium: 200, daily: 101 }), await post({ me: 5 }), await post({ easy: -5 }), await post({ easy: 1.5 }), await post(null)]).toEqual([200, 400, 400, 400, 400, 400]);
+  const r = await request.post('/api/admin/stats', { headers: { origin: API, 'x-admin-key': 'test-key-for-tests' }, data: { days: 1 } });
+  expect((await r.json()).rows.find((x: any) => x.what === 'time' && x.level === 'daily').n).toBeGreaterThanOrEqual(100);
+});
+
 test('a device without 3D graphics is counted and told', async ({ page }) => {
   await pose(page);
   const sent: any[] = [];
@@ -375,7 +417,8 @@ test('neither a program nor the owner is counted', async ({ browser }) => {
       const count = (on: boolean) => page.evaluate((on) => { if (on) localStorage.removeItem('mastermine.uncounted'); else localStorage['mastermine.uncounted'] = 'true'; }, on);
       const leave = () => page.evaluate(() => { dispatchEvent(new Event('pagehide')); });
       await count(true); await start(page, 'medium'); await count(false); await leave();
-      await count(true); await leave();
+      // In one go, or a second of playing could fall in between.
+      await page.evaluate(() => { localStorage.removeItem('mastermine.uncounted'); dispatchEvent(new Event('pagehide')); });
       await page.waitForTimeout(400);
       expect(sent).toEqual([]);
       await start(page, 'hard'); await leave();

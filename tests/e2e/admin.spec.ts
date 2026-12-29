@@ -134,7 +134,7 @@ test('a year of numbers fits any screen', async ({ page }) => {
   const all = Array.from({ length: 730 }, (_, k) => later(day, k - 729)).flatMap((d, k) => [
     row(d, 'visit', '-', 'new', 300 + (k % 7) * 40), row(d, 'visit', '-', 'back', 120 + (k % 5) * 20), row(d, 'device', '-', 'touch', 300), row(d, 'device', '-', 'desk', 200),
     ...Array.from({ length: 14 }, (_, s) => row(d, 'from', '-', s ? `a-long-name-for-a-site-number-${s}.of-some-community.example.co.uk` : 'direct', 60 - s * 4)),
-    ...['tutorial', 'easy', 'medium', 'hard', 'custom', 'mission', 'daily', 'challenge', 'race'].flatMap((l) => [row(d, 'start', l, '-', 400), row(d, 'won', l, '-', 180), row(d, 'lost', l, String(k % 10), 150), row(d, 'left', l, '9', 60), row(d, 'first', l, '-', 9)]),
+    ...['tutorial', 'easy', 'medium', 'hard', 'custom', 'mission', 'daily', 'challenge', 'race'].flatMap((l) => [row(d, 'start', l, '-', 400), row(d, 'won', l, '-', 180), row(d, 'lost', l, String(k % 10), 150), row(d, 'left', l, '9', 60), row(d, 'first', l, '-', 9), row(d, 'time', l, '-', 40_000)]),
   ]);
   const names = ['MMMMMMMMMMMMMMMM', '', 'Wilhelmina Ox-Z'];
   await pretend(page, (days) => ({ today: day, first: '2026-12-27', days, rows: all.filter((r) => r.day > later(day, -2 * days) && r.day >= '2026-12-27') }), {
@@ -206,6 +206,8 @@ async function clearDaily(request: APIRequestContext, name: string) {
   const day = today(), { spec, start } = daily(day), topo = topology(spec.shape, spec.dims), { mines } = generate(topo, spec, start), g = new Game(spec), steps: Step[] = [];
   g.place(mines, true);
   for (const c of [start, ...topo.cells]) if (g.status !== 'won' && !mines.includes(c) && g.open(c).length) steps.push([steps.length * 72, 0, c]);
+  // The first move takes no time, so on a small block the others alone would be just too quick.
+  steps.at(-1)![0] += 72;
   const headers = { origin: API, 'x-player': randomBytes(16).toString('hex') }, post = (what: string, data: object) => request.post('/api/daily/' + what, { headers, data: { day, version: BOARD_VERSION, ...data } });
   const { ticket } = (await (await post('start', { name })).json()) as { ticket: string };
   // It allows four seconds for the connection.
